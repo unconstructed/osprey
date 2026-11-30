@@ -82,6 +82,40 @@ Rules:
 
 Budget check: 5,000 free users at the full 10 transactions and $0.10 is $5,000 a month worst case. At a realistic $0.03 and about 4 transactions used, about $600 a month. At 3% paying $10 a month, 5,000 users bring in $1,500. If real gas is above $0.05, lower the free cap to 5.
 
+### Competitors
+
+*Checked 2026-11-30 from web search; mostly vendor pages and affiliate roundups. Verify prices and features on each official site before relying on them.*
+
+| Product | What it is | Overlap |
+|---|---|---|
+| [Coinrule](https://coinrule.com/smart-contract-bot) | No-code rules, DCA and rebalancing templates. Its DeFi version runs on Base, Arbitrum and BSC with smart accounts and [session keys](https://coinrulehq.gitbook.io/docs/technical-overview/smart-account/session-keys); says it has no custody | **Closest:** same chain, same self-custody automation, non-technical audience |
+| [Composer](https://www.composer.trade/pricing) | No-code strategy builder, free backtesting, paid automation; pricing page lists a 14-day trial and about $32 a month billed annually (sources disagree) | Same pitch, for stocks |
+| [3Commas, Cryptohopper, Pionex](https://koinly.io/blog/best-crypto-trading-bots/) | Exchange-based bots; about $12-140 a month (3Commas), free tier and paid plans from about $24 (Cryptohopper), free with per-trade fees (Pionex); 7- and 14-day trials reported | Same audience, but users hand over exchange API keys |
+| [Biconomy](https://docs.biconomy.io/faq/automate-defi-trades), [Trust Wallet Agent Kit](https://trustwallet.com/en/blog/company/your-ai-agent-can-now-run-your-crypto-strategy-introducing-dca-automation-and-limit-orders-in-trust-wallet-agent-kit) | Session-key automation infrastructure; DCA and limit orders in a large wallet | Building blocks, and a risk: a big wallet adding automations gives them away free |
+
+What this says:
+- Self-custody automation for non-technical users on Base is **not empty** (Coinrule).
+- Paid plans in this category run about $25-40 a month, so Plus at $5-15 is cheap and could go higher.
+- Not found: anyone selling strategies validated against overfitting, with honest NO EDGE labels and drawdown limits. This is our gap, but it is **not proven empty**; Coinrule's templates need a closer look.
+- Next: review Coinrule's app, pricing and user reviews.
+- Wording: the lab does quant-style work (walk-forward, deflated Sharpe, PBO), but "quant" in marketing implies an edge, and every Steady study so far has returned NO EDGE. Prefer "rules-based" or "systematic" in the app, and keep the open adviser question above in mind.
+
+### Free trial
+
+Trial of **Plus** (auto-trading), not of the free tier, which already includes the wallet and manual trades.
+- **14 days proposed**, not 7: a rebalance or DCA strategy shows little in a week. If it is 7, the app needs a visible first action on day one.
+- Sold through **Stripe web checkout** where the store rules allow; check Apple and Google trial rules first.
+- **Billing is clear:** monthly billing by default, a reminder email 2 days before the trial ends, one-click cancel. Composer has [Trustpilot complaints](https://ca.trustpilot.com/review/composer.trade) about annual charges after a trial; not repeating that is a selling point.
+- **Gas** during a trial counts against the sponsorship caps above, so a trial cannot be used to drain them.
+
+### Per-trade fee (owner is considering; not decided)
+
+The owner likes a free tier that takes a small cut of each trade, in addition to or instead of subscriptions. The standing decision (see [Accepted risks](#accepted-risks)) is subscription-only at launch, with a swap fee added later as a deliberate decision. Points to settle before changing that:
+- **Brokering risk:** a cut of each trade can raise broker or money-transmitter questions. It is on the open legal list.
+- **It weakens the "free" pitch** against Robinhood-style zero-fee trading, and competitors such as Pionex already charge per trade.
+- **It fits the free tier:** free users cost gas, and a small fee pays for it. If added, it could replace the gas cap for the free tier (fee at least the gas paid).
+- **Simple way to test:** keep subscriptions, and add a fee only to sponsored free-tier trades, disclosed before each trade.
+
 ## App store rules
 
 Still the biggest launch risk.
