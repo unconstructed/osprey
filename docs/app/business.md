@@ -62,6 +62,26 @@ Dollars in and out. They carry the licenses and run the ID checks for buying and
 
 App store fees affect subscription pricing; see [App store rules](#app-store-rules).
 
+### Gas sponsorship limits
+
+Gas is the network fee on each transaction. On Base it is usually a cent or a few cents. We pay it for users (via Privy) so nobody needs ETH. The cost is small per transaction and large only at scale, so sponsorship is capped. **These numbers are proposed starting points, not measured.** Before mainnet, `data-engineer` measures real Base gas for a swap and a send. The cost model's placeholder is $0.10 per trade (`config/costs.yaml`), pessimistic on purpose. Base Sepolia gas costs nothing, so nothing is spent before mainnet.
+
+| Tier | Sponsored transactions per month | Worst case to us at $0.10 |
+|---|---|---|
+| Free | 10 | $1.00 |
+| Plus | 150 | $15 |
+| Pro | 500 (set later, from real usage) | $50 |
+
+Rules:
+- **Minimum trade of about $20** for a sponsored transaction, so a $1 swap never costs more in gas than it is worth.
+- **Onboarding is always sponsored:** the first deposit and first trade, so nobody is stuck on day one.
+- **Past the cap** the user can wait for next month, upgrade, or pay the gas themselves in ETH. We never block a user from their own money.
+- **Automated strategies count against the cap**, one per transaction (a rebalance that trades 3 times counts 3). This is a main reason auto-trading is in Plus.
+- **Global daily budget** (for example $50 a day while small): spending stops and we are alerted, so a bug or a loophole cannot drain the account overnight.
+- **Limits are per account, not per device,** with a check on new accounts (phone verification or a short delay) against mass sign-ups.
+
+Budget check: 5,000 free users at the full 10 transactions and $0.10 is $5,000 a month worst case. At a realistic $0.03 and about 4 transactions used, about $600 a month. At 3% paying $10 a month, 5,000 users bring in $1,500. If real gas is above $0.05, lower the free cap to 5.
+
 ## App store rules
 
 Still the biggest launch risk.
