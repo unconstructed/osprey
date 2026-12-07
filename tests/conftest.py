@@ -3,6 +3,8 @@
 Profiles (select with HYPOTHESIS_PROFILE):
 - ``fast`` (default): 40 examples per property, every normal run.
 - ``deep``: 500 examples per property, before merging changes to lab/.
+- ``soak``: 300 examples per property, the qa-tester's soak of ``tests/qa`` (``.claude/agents/qa-tester.md``,
+  run with ``--hypothesis-seed=<YYYYMMDD>``).
 """
 
 from __future__ import annotations
@@ -23,6 +25,12 @@ settings.register_profile(
 settings.register_profile(
     "deep",
     max_examples=500,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.function_scoped_fixture],
+)
+settings.register_profile(
+    "soak",
+    max_examples=300,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow, HealthCheck.function_scoped_fixture],
 )
