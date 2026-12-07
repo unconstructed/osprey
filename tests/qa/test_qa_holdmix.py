@@ -426,3 +426,21 @@ def test_nautilus_refuses_a_wallet_that_cannot_pay_as_the_reference_does():
     with pytest.raises(ValueError) as nt_err:
         npf.run(hm.hold_mix, p, panel, costs)
     assert str(nt_err.value) == str(ref_err.value)
+
+
+def test_the_app_docs_let_the_customer_save_every_cap_the_config_offers():
+    """QA finding Q1 (round 1, fixed 2026-12-07): technical.md's save rule refused every cap above Steady's limit of 2,
+    while the customer may pick 1, 2, 4, 8 or no cap (owner, 2026-11-26). The save rule now names exactly the choices
+    in config/risk_levels.yaml, and every app doc that still says "any cap up to 2" dates it before 2026-11-26."""
+    steady = yaml.safe_load((ROOT / "config" / "risk_levels.yaml").read_text())["steady"]
+    choices = [str(c) for c in steady["hold_mix_rebalances_per_30d_choices"]]
+    assert choices == ["1", "2", "4", "8", "none"]
+    tech = (ROOT / "docs" / "app" / "technical.md").read_text()
+    assert "On save, the customer's cap must be at most that number" not in tech
+    (rule,) = [line for line in tech.splitlines() if "On save, the customer's cap must" in line]
+    assert ", ".join(choices[:-2]) + " or " + choices[-2] + " rebalances in any 30 days, or " + choices[-1] in rule
+    assert "never sets a cap above " + str(steady["hold_mix_max_rebalances_per_30d"]) + " on its own" in rule
+    for doc in sorted((ROOT / "docs" / "app").glob("*.md")):
+        for line in doc.read_text().splitlines():
+            if "any cap up to 2" in line or "any cap up to Steady's limit of 2" in line:
+                assert "since 2026-11-26 also 4, 8 or no cap" in line, (doc.name, line[:120])

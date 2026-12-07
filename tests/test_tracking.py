@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import runpy
+import subprocess
 import sys
+import textwrap
 import warnings
+from pathlib import Path
 
 import optuna
 import pytest
@@ -158,3 +162,50 @@ def test_the_command_line_logs_a_study(tmp_path, bars, capsys, monkeypatch):
         warnings.simplefilter("ignore", RuntimeWarning)  # runpy: the module is already imported by this test
         runpy.run_module("lab.tracking.mlflow_log", run_name="__main__")
     assert json.loads(capsys.readouterr().out)["already_logged"] == 2
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("shell_value", [None, "false"])
+def test_logging_a_study_sends_no_telemetry(tmp_path, shell_value):
+    """AGENTS.md: the lab sends no network traffic except to the data sources in lab/data/ (QA finding Q3, #90).
+
+    A fresh process, as a researcher runs ``python -m lab.tracking.mlflow_log`` from a terminal: the CI and pytest
+    variables that MLflow reads as 'do not track' are removed, and the shell either leaves the switch unset or sets it
+    to ``false``. Every ``requests`` call is recorded and refused before it connects; a run and log of a 2-trial
+    study must make none. On the code before #90 this test saw MLflow's telemetry requests."""
+    code = textwrap.dedent(f"""
+        import json, os, time, requests
+        seen = []
+        def refuse(self, method, url, *a, **k):
+            seen.append(url)
+            raise requests.ConnectionError("refused by the test")
+        requests.sessions.Session.request = refuse
+        from lab.data.synthetic import synthetic_market
+        from lab.runner.reference import dip_buy
+        from lab.search.space import Param
+        from lab.search.study import SearchConfig, run_study
+        from lab.tracking import mlflow_log as ml
+        specs = [Param("drop", "float", 0.03, 0.25), Param("lookback", "int", 2, 20)]
+        run_study("t", dip_buy, specs, synthetic_market(400, seed=3)["BTC"], {str(tmp_path)!r},
+                  SearchConfig(n_trials=2, n_workers=1, seed=1))
+        ml.log_study("t", {str(tmp_path)!r}, {f"sqlite:///{tmp_path / 'mlflow.db'}"!r})
+        for _ in range(50):
+            if seen:
+                break
+            time.sleep(0.1)
+        print("SEEN" + json.dumps(seen))
+        print("SWITCH" + os.environ["MLFLOW_DISABLE_TELEMETRY"])
+    """)
+    quiet = {"PYTEST_CURRENT_TEST", "PYTEST_XDIST_WORKER", "CI", "GITHUB_ACTIONS", "MLFLOW_DISABLE_TELEMETRY",
+             "DO_NOT_TRACK"}
+    env = {k: v for k, v in os.environ.items() if k not in quiet}
+    if shell_value is not None:
+        env["MLFLOW_DISABLE_TELEMETRY"] = shell_value
+    proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True,
+                          timeout=300)
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert json.loads(next(x for x in lines if x.startswith("SEEN"))[4:]) == []
+    assert next(x for x in lines if x.startswith("SWITCH")) == "SWITCHtrue"

@@ -945,7 +945,9 @@ def test_real_runs_use_the_pinned_folders_only(tmp_path, clean_git, monkeypatch,
     out, catalog_dir = real_folders(monkeypatch, tmp_path)
     cheap = copy_config(tmp_path / "cheap")
     path = cheap / "costs.yaml"
-    path.write_text(path.read_text().replace("pool_fee_bps: 5", "pool_fee_bps: 0", 1))
+    before = path.read_text()
+    path.write_text(before.replace("aggregator_fee_bps: 15", "aggregator_fee_bps: 0", 1))
+    assert path.read_text() != before  # a real zero-fee copy (#89: the pool fee is already 0)
     elsewhere = tmp_path / "elsewhere"
     for main in (RT.main, RV.main):
         for args, flag in (
@@ -1275,7 +1277,7 @@ def test_the_plain_bundle_s_comparators_match_s_and_its_checks_stop(walk, monkey
 
     def other_orders(params, bars, *, limits, costs, **kw):
         res = original_bt(params, bars, limits=limits, costs=costs, **kw)
-        if costs.pool_fee_bps > Costs.from_yaml().pool_fee_bps:
+        if costs.gas_usd_per_trade > Costs.from_yaml().gas_usd_per_trade:  # 2x (#89: the pool fee is 0 at both)
             res.attrs["order_hash"] = "another"
         return res
 
@@ -3065,7 +3067,9 @@ def _orders_differ_when(condition):
     "condition, message",
     [
         (
-            lambda p, bars, c: c.pool_fee_bps > 5 and len(bars) == 2190 and p["crypto_share"] in V.ALLOWED_S,
+            lambda p, bars, c: c.gas_usd_per_trade > Costs.from_yaml().gas_usd_per_trade
+            and len(bars) == 2190
+            and p["crypto_share"] in V.ALLOWED_S,
             "grid step s = 0.30 orders differently at 2x",
         ),
         (lambda p, bars, c: c.capital_usd == 500.0, "at a USD 500 book orders differently"),

@@ -579,7 +579,15 @@ def test_the_start_record_and_the_runlog_line_exist_before_any_bar_is_read(tmp_p
     assert start["risk_limits"]["hold_mix_max_rebalances_per_30d"] == 2
     assert start["windows"]["KRAKEN"][0] == [0, "2017-01-02T00:00:00+00:00", "2019-01-01T00:00:00+00:00"]
     assert start["costs"]["2x"]["gas_usd_per_trade"] == 2 * start["costs"]["1x"]["gas_usd_per_trade"]
-    assert start["costs"]["1x"]["capital_usd"] == 5000.0 and start["costs"]["2x"]["pool_fee_bps"] == 10.0
+    # 2x is every cost of the file as read, doubled (#89: not the 5 bps pool fee the file held when this was written).
+    assert start["costs"]["1x"]["capital_usd"] == 5000.0 and start["costs"]["2x"]["capital_usd"] == 5000.0
+    for key in ("pool_fee_bps", "aggregator_fee_bps", "gas_usd_per_trade"):
+        assert start["costs"]["2x"][key] == 2 * start["costs"]["1x"][key]
+    assert [[size, 2 * b] for size, b in start["costs"]["1x"]["slippage_bps"]] == start["costs"]["2x"]["slippage_bps"]
+    one = P.Costs.from_yaml(capital_usd=5000.0)
+    assert start["costs"]["1x"]["pool_fee_bps"] == one.pool_fee_bps
+    assert start["costs"]["1x"]["aggregator_fee_bps"] == one.aggregator_fee_bps
+    assert start["costs"]["1x"]["gas_usd_per_trade"] == one.gas_usd_per_trade
     assert start["config_hash"] == R.config_hash(R.file_hashes()) and start["snapshot"]["plan_snapshot_id"]
     want = panels()
     for source in H.SOURCES:

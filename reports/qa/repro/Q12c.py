@@ -9,9 +9,15 @@ Expected (nautilus_portfolio docstring; TESTING.md #87: parity to TOL = 1e-9 exc
 max |ret_nautilus - ret_reference| <= 1e-9 with the same orders.
 Actual: above 1e-9 at BTC ~1e5 USD (today's price level) with a 50 USD wallet; 1e-7 at BTC ~1e7."""
 import numpy as np
-from tests.qa import scenarios as S, helpers as H
-from lab.runner import holdmix as hm, protect as P, nautilus_portfolio as npf, portfolio as pf
+
+from lab.runner import holdmix as hm
+from lab.runner import nautilus_portfolio as npf
+from lab.runner import portfolio as pf
+from lab.runner import protect as P
 from lab.runner.nautilus import TOL
+from tests.qa import helpers as H
+from tests.qa import scenarios as S
+
 
 def scaled(panel, k):
     frames = {}

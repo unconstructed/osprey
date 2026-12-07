@@ -10,8 +10,11 @@ open gaps, so the order trades a real leg (1.58 USD, paying 0.157 USD) and the n
 Documented differences cover round-off legs (never sent) and an order that "fills nothing"; not these.
 Run from the repo root: uv run python <this file>"""
 import numpy as np
-from tests.qa import scenarios as S, helpers as H
-from lab.runner import portfolio as P, nautilus_portfolio as NP
+
+from lab.runner import nautilus_portfolio as NP
+from lab.runner import portfolio as P
+from tests.qa import helpers as H
+from tests.qa import scenarios as S
 
 
 def documented_end(ref):

@@ -3,13 +3,20 @@
 # Ids inside the text below may be the feature report's working ids, not the FINDINGS.md id.
 """protect-my-gains time per bar against history length (hourly_long prefixes): the re-running costs one full pass per
 stop (protect.py module docstring), so a brake that fires often grows ~ stops x bars."""
-import os, time
-from tests.qa import scenarios as S, helpers as H
+import os
+import time
+
 from lab.runner import protect as P
-ph = S.panel("hourly_long"); lim = H.steady_limits(); c = H.costs_at(5000)
+from tests.qa import helpers as H
+from tests.qa import scenarios as S
+
+ph = S.panel("hourly_long")
+lim = H.steady_limits()
+c = H.costs_at(5000)
 tool = P.tool_params((0.58, 0.20), lim, band=0.3, wait=1)
 for n in (8_760, 17_520, 35_040, 52_584):
-    piece = ph.iloc[:n]; sig = P.index_signal(piece, 0.58 / 0.78)
+    piece = ph.iloc[:n]
+    sig = P.index_signal(piece, 0.58 / 0.78)
     t = time.process_time()
     r = P.protect({**tool, "line": "A", "level": 0.10, "mode": "wait30", "reading": "counts"}, piece, c, sig)
     s = time.process_time() - t

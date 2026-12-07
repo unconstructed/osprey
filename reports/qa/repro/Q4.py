@@ -4,9 +4,10 @@
 """Q1 repro: the docs say slippage grows with trade size; the measured table as read falls above 1,000 USD."""
 import re
 from pathlib import Path
+
 from lab.costs.fees import fee_usd
-from lab.runner.reference import Costs
 from lab.runner import momentum as M
+from lab.runner.reference import Costs
 
 root = Path(__file__).resolve().parents[0]
 for path, pat in (("AGENTS.md", r"slippage \(grows with trade size\)"), ("lab/costs/fees.py", r"slippage that grows with the trade's size")):

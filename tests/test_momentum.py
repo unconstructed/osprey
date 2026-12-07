@@ -8,6 +8,7 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -458,10 +459,28 @@ def test_coin_costs_read_the_small_coin_multiplier(tmp_path):
     assert cc.minor.slippage_bps == tuple((s, 2 * b) for s, b in cc.major.slippage_bps)
     assert cc.minor.gas_usd_per_trade == cc.major.gas_usd_per_trade
     assert cc.minor.aggregator_fee_bps == cc.major.aggregator_fee_bps
-    assert cc.leg_cost("SOLUSDT", 1000.0) == pytest.approx(1000.0 * (10 + 30) / 1e4 + 0.10, rel=1e-15)
-    assert cc.leg_cost("ETHUSDT", 1000.0) == pytest.approx(1000.0 * (5 + 15) / 1e4 + 0.10, rel=1e-15)
+    # The file's own numbers by hand (1,000 USD is a table point, so its slippage is the table's value).
+    raw = yaml.safe_load((M.CONFIG_DIR / "costs.yaml").read_text())
+    k = raw["small_coin_cost_multiplier"]
+    pool, agg, slip, gas = raw["pool_fee_bps"], raw["aggregator_fee_bps"], raw["slippage_bps"]["1000"], raw["gas_usd_per_trade"]
+    assert cc.leg_cost("SOLUSDT", 1000.0) == pytest.approx(1000.0 * (k * pool + agg + k * slip) / 1e4 + gas, rel=1e-15)
+    assert cc.leg_cost("ETHUSDT", 1000.0) == pytest.approx(1000.0 * (pool + agg + slip) / 1e4 + gas, rel=1e-15)
     s = cc.stressed(2.0)
-    assert s.minor.pool_fee_bps == 20 and s.minor.gas_usd_per_trade == 0.2
+    assert s.minor.pool_fee_bps == 2 * k * pool and s.minor.gas_usd_per_trade == 2 * gas
+    assert s.minor.aggregator_fee_bps == 2 * agg
+    # A fixed cost file (the 2026-11 placeholders, TESTING.md #85) with the hand values this test pinned before
+    # the measured costs: pool 5, no aggregator fee, 15 bps of slippage at 1,000 USD, 0.10 USD of gas (#89).
+    fixed = tmp_path / "fixed"
+    fixed.mkdir()
+    (fixed / "costs.yaml").write_text(
+        "pool_fee_bps: 5\naggregator_fee_bps: 0\nslippage_bps:\n  \"100\": 10\n  \"1000\": 15\n  \"10000\": 30\n"
+        "gas_usd_per_trade: 0.10\nstress_multiplier: 2.0\nsmall_coin_cost_multiplier: 2.0\n"
+    )
+    fc = M.coin_costs(fixed)
+    assert fc.leg_cost("SOLUSDT", 1000.0) == pytest.approx(1000.0 * (10 + 30) / 1e4 + 0.10, rel=1e-15)
+    assert fc.leg_cost("ETHUSDT", 1000.0) == pytest.approx(1000.0 * (5 + 15) / 1e4 + 0.10, rel=1e-15)
+    fs = fc.stressed(2.0)
+    assert fs.minor.pool_fee_bps == 20 and fs.minor.gas_usd_per_trade == 0.2
     text = (M.CONFIG_DIR / "costs.yaml").read_text()
     for bad in ("", "small_coin_cost_multiplier: 0.5\n", "small_coin_cost_multiplier: true\n"):
         body = "\n".join(x for x in text.splitlines() if not x.startswith("small_coin")) + "\n" + bad

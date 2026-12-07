@@ -20,32 +20,24 @@ docs and the TESTING.md bug log by a spec skeptic. Duplicates found by several j
 
 | Id | Found | Feature | Severity | Kind | One line | Repro | Owner | Status |
 |---|---|---|---|---|---|---|---|---|
-| Q1 | 2026-12-07 | Hold this mix (docs) | major | doc-mismatch | `docs/app/technical.md`:115 refuses on save any cap above 2, but the config, technical.md:113, features.md:151 and the owner (2026-11-26) let the customer pick 4, 8 or none | `uv run python reports/qa/repro/Q1.py` | director | open |
 | Q2 | 2026-12-07 | The engines (Nautilus, band 0) | major | engine-difference | At a close equal to the last fill price, a band-0 rule trades on Nautilus where the reference does not. The 1e-12-unit rounding survives the 12-decimal weight the rule sees, so Nautilus sends a real leg that pays gas, in both `nautilus.py` and `nautilus_portfolio.py` | `uv run python reports/qa/repro/Q2.py`; `uv run python reports/qa/repro/Q2b.py` | lab-engineer | open |
-| Q3 | 2026-12-07 | Search and MLflow tracking | major | config-mismatch | `lab.tracking.mlflow_log.log_study` sends a request to `config.mlflow-telemetry.io`, because MLflow 3.18 telemetry is on by default. This breaks AGENTS.md's network rule | `uv run python reports/qa/repro/Q3.py` | lab-engineer | open |
 | Q4 | 2026-12-07 | The costs a customer pays | minor | doc-mismatch | AGENTS.md "Costs" and the `fees.py` docstring say slippage grows with trade size. The measured table falls above 1,000 USD (30/54/26/5 bps), and a 50,000 USD small-coin swap costs fewer dollars than a 48,000 USD one | `uv run python reports/qa/repro/Q4.py` | director | open |
 | Q5 | 2026-12-07 | Hold this mix | minor | doc-mismatch | "Counted" means two things. The config and features.md say limit fixes are not among the cap's trades, but `holdmix`'s docstring and `path_metrics` call them counted (with cap 1, `max_in_30d` shows 4) | `uv run python reports/qa/repro/Q5.py` | director | open |
-| Q6 | 2026-12-07 | Buy-the-dip rule | minor | doc-mismatch | A ladder "buy" is a target-weight order filled at the next open. It can sell a coin, use up to 5.7x its piece on gap opens, and exceed M x B by a hair. PLAN.md and features.md say the ladder never sells and buys X% of the cash | `uv run python reports/qa/repro/Q6.py` | quant-researcher | open |
+| Q6 | 2026-12-07 | Buy-the-dip rule | minor | doc-mismatch | A ladder "buy" is a target-weight order filled at the next open. It can sell a coin, use up to 5.7x its piece on gap opens, and exceed M x B by a hair. PLAN.md and features.md say the ladder never sells and buys X% of the cash | `uv run python reports/qa/repro/Q6.py` | quant-researcher | decided (owner, 2026-12-07): a buy spends dollars and never sells; the engine fix waits for an OK on its cost |
 | Q7 | 2026-12-07 | Bold momentum | minor | code-bug | When a book is force-sold to exactly 0 USD (every holding delisted for less than its gas, 50 USD wallet, K = 3), the engine divides 0 by 0. The result is NaN rows with no error, or a "nan%" refusal | `uv run python reports/qa/repro/Q7.py` | quant-researcher | open |
 | Q8 | 2026-12-07 | Bold momentum | minor | code-bug | `WARMUP` = 200 leaves the `btc_sma200` filter off at the Monday that sets a walk-forward block's first kept rows, so 1 to 5 rows hold only USDC | `uv run python reports/qa/repro/Q8.py` | quant-researcher | open |
 | Q9 | 2026-12-07 | Search and MLflow tracking | minor | code-bug | A trial left RUNNING by a killed search worker is counted by the walk-forward (DSR) but is never logged to MLflow, on this or any later call | `uv run python reports/qa/repro/Q9.py` (add `--kill` for a real SIGTERM) | lab-engineer | open |
 | Q10 | 2026-12-07 | The costs a customer pays | note | doc-mismatch | Above 50,000 USD, slippage is held at 5 bps, the lowest value on the measured curve, and `Costs.slippage`'s docstring calls this "pessimistic". Nothing was measured above 50,000 USD | `uv run python reports/qa/repro/Q10.py` | lab-engineer | open |
 | Q11 | 2026-12-07 | The costs a customer pays | note | doc-mismatch | AGENTS.md's quoted `config/costs.yaml` block leaves out `small_coin_cost_multiplier: 2.0`, and AGENTS.md never says that small coins pay pool fee and slippage x2 | `uv run python reports/qa/repro/Q11.py` | director | open |
 | Q12 | 2026-12-07 | The engines (Nautilus precision) | note | engine-difference | `nautilus.TOL` (1e-9) is derived for a 10,000 USD book. At a 50 USD wallet with BTC near 100,000 USD, both Nautilus runners differ from the reference by up to 1.7e-9 (4e-8 at BTC 1e7). The decisions are identical and the money is under 1e-7 USD | `uv run python reports/qa/repro/Q12.py`; `Q12b.py`; `Q12c.py` | lab-engineer | open |
-| Q13 | 2026-12-07 | Buy-the-dip rule with protect my gains | note | doc-mismatch | Behind a brake, the dip rule's buy-back restores only the start's mix, which is nothing for an all-USDC start. It also re-arms the ladder, which re-triggers at once: 9 ladders after 9 buy-backs on crash80, against 1 without the brake | `uv run python reports/qa/repro/Q13.py` | quant-researcher | open |
+| Q13 | 2026-12-07 | Buy-the-dip rule with protect my gains | note | doc-mismatch | Behind a brake, the dip rule's buy-back restores only the start's mix, which is nothing for an all-USDC start. It also re-arms the ladder, which re-triggers at once: 9 ladders after 9 buy-backs on crash80, against 1 without the brake | `uv run python reports/qa/repro/Q13.py` | quant-researcher | open: the owner decides before the app combines the two tools (2026-12-07) |
 | Q14 | 2026-12-07 | Buy-the-dip rule | note | code-bug | A capped ladder buy of a few cents is still sent and pays more gas than it buys: 0.16 USD sent against 0.30 USD of fees, and it also sold ETH | `uv run python reports/qa/repro/Q14.py` | quant-researcher | open |
 | Q15 | 2026-12-07 | Buy-the-dip rule (docs) | note | doc-mismatch | `docs/app/features.md`'s buy-the-dip row says the study is "not yet run". Run 0 ran and was audited (default Y 30% Z 10% X 25% M 100%, NOT ROBUST) | `uv run python reports/qa/repro/Q15.py` | director | open |
 | Q16 | 2026-12-07 | Steady studies' rules on Nautilus | note | code-bug | `nautilus_portfolio.run` and `wrap` refuse `volsteady.vol_backtest` and `downvol.downvol_backtest` ("not a portfolio rule"). The same decisions run through `run(trend.run_states, ...)` and agree to 2.5e-12 | `uv run python reports/qa/repro/Q16.py` | lab-engineer | open |
 | Q17 | 2026-12-07 | Protect my gains (stress) | note | perf | Run time per bar grows with history. Each stop triggers a full re-run, so total time is about stops x bars: 24-30 us/bar for 1 hourly year (7 stops), 100-107 us/bar for 6 years (40 stops) | `uv run python reports/qa/repro/Q17.py` | quant-researcher | open |
-| Q18 | 2026-12-07 | The test tiers (after the engine-branch merge) | major | test bug (tier) | The quick tier fails on the merge commit `a407f7b` (and `31ac579`): 7 existing tests in test_momentum.py, test_momentum_run.py, test_protect_run.py, test_volsteady_scripts.py and test_downvol_scripts.py (2 each in the last two) still expect the placeholder costs (pool fee 5 bps, gas 0.10 USD) the merge replaced with the measured ones. Nothing run on main since the merge counts until they are fixed (hard rule 11) | `uv run pytest -p no:cacheprovider tests/test_momentum.py::test_coin_costs_read_the_small_coin_multiplier` (the other six are listed in the details) | lab-engineer, with each study's owner | open |
 
 ## Details of the open findings
 
-- **Q1** (found by the hold-this-mix and Steady journeys). technical.md:115 says: "On save, the customer's cap must
-  be at most that number ... Anything else is refused." "That number" is `hold_mix_max_rebalances_per_30d: 2`
-  (line 114). Line 115 dates from c39c21c (2026-11-24); lines 113-114 were rewritten on 2026-11-26. features.md:64
-  ("any cap up to Steady's limit of 2") is stale in the same way, and features.md:66 corrects it. Expected: the save
-  rule bounds the cap by `hold_mix_rebalances_per_30d_choices`. Probable fix: the docs.
 - **Q2** (found by the Balanced dip-buying and Steady journeys).
   - Single asset: `constant_mix` with band 0, BTC at 100,000 USD, a 10,000 USD book. At a flat close Nautilus sees a
     weight of 0.49999999999696. It fills bars 1, 3 and 4 where the reference fills only 1 and 4: a ret difference of
@@ -56,10 +48,6 @@ docs and the TESTING.md bug log by a spec skeptic. Duplicates found by several j
   - The rounding comment at `nautilus.py`:220-224, TESTING.md #83 (d) and #87 (d) claim parity in this case.
   - Band 0 is in no study's search box and is not a customer setting. The 50/50 monthly benchmark uses it, and
     exact repeats of a fill price are rare on real data.
-- **Q3**. MLflow 3.18 turns telemetry off only when `MLFLOW_DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when CI
-  or testing variables are present at import. Nothing in the repo sets them. With the variable set, the repro makes 0
-  requests. The proxy refused the request here (HTTP 403). This breaks a repo hard rule rather than a customer number,
-  so the owner may re-rank it.
 - **Q4**. Expected (AGENTS.md:154, `lab/costs/fees.py`:4): slippage does not fall with size. Actual, as read from the
   config: 54 bps at 1,000 USD, 26 at 10,000 and 5 at 50,000. The falling shape comes from 0x's LunarBase source at
   small sizes (reports/costs/2026-11-25.md:48, 62). `tests/test_costs.py::test_slippage_grows_with_size` pins growth on
@@ -112,8 +100,6 @@ docs and the TESTING.md bug log by a spec skeptic. Duplicates found by several j
   studies' 24-month daily windows. It matters for long hourly runs and for any long backtest the app shows a customer.
   The slowest extreme run took 10.3 s of CPU. The owner may accept it as design.
 
-- **Q18** (found by the lead after the round, running the quick tier). The 7 failures, each also failing on `31ac579`: `test_momentum.py::test_coin_costs_read_the_small_coin_multiplier` (expects 1,000 x (10 + 30) / 1e4 + 0.10 = 4.1 USD, gets 12.45 with the measured table); `test_momentum_run.py::test_the_dry_run_records_and_counts`; `test_protect_run.py::test_the_start_record_and_the_runlog_line_exist_before_any_bar_is_read` (expects a 2x pool fee of 10 bps; the measured pool fee is 0, so 2x is 0); `test_volsteady_scripts.py` and `test_downvol_scripts.py`: `test_the_plain_bundle_s_comparators_match_s_and_its_checks_stop` ("DID NOT RAISE Stop") and `test_stop_rule_13_at_the_grid_steps_and_the_book_sizes[... s = 0.30 orders differently at 2x]` (exit 0, expected 3). The 2x faults are injected by telling 2x from 1x by the pool fee, which is 0 at both since the measured costs: the class of TESTING.md #86, in tests written on main after the engine branch forked, so #86's fixes never reached them. Probable fix: tests only, as in #86 (tell 2x by gas; pin a fixed cost model where a test computes by hand). No `lab/` code is implicated, but per TESTING.md rule 1 the owner triages it.
-
 ## Unconfirmed
 
 None this round. The soak (300 examples a property, seed 20261207) found no new failure.
@@ -144,4 +130,24 @@ None this round. The soak (300 examples a property, seed 20261207) found no new 
 
 ## Closed
 
-None yet.
+| Id | Found | Feature | Severity | Kind | One line | Repro | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| Q1 | 2026-12-07 | Hold this mix (docs) | major | doc-mismatch | `docs/app/technical.md`:115 refuses on save any cap above 2, but the config, technical.md:113, features.md:151 and the owner (2026-11-26) let the customer pick 4, 8 or none | `uv run python reports/qa/repro/Q1.py` | director | closed (COMMIT_PLACEHOLDER) |
+| Q3 | 2026-12-07 | Search and MLflow tracking | major | config-mismatch | `lab.tracking.mlflow_log.log_study` sends a request to `config.mlflow-telemetry.io`, because MLflow 3.18 telemetry is on by default. This breaks AGENTS.md's network rule | `uv run python reports/qa/repro/Q3.py` | lab-engineer | closed (COMMIT_PLACEHOLDER) |
+| Q18 | 2026-12-07 | The test tiers (after the engine-branch merge) | major | test bug (tier) | The quick tier fails on the merge commit `a407f7b` (and `31ac579`): 7 existing tests in test_momentum.py, test_momentum_run.py, test_protect_run.py, test_volsteady_scripts.py and test_downvol_scripts.py (2 each in the last two) still expect the placeholder costs (pool fee 5 bps, gas 0.10 USD) the merge replaced with the measured ones. Nothing run on main since the merge counts until they are fixed (hard rule 11) | `uv run pytest -p no:cacheprovider tests/test_momentum.py::test_coin_costs_read_the_small_coin_multiplier` (the other six are listed in the details) | lab-engineer, with each study's owner | closed (COMMIT_PLACEHOLDER) |
+
+### Details of the closed findings
+
+- **Q1** (found by the hold-this-mix and Steady journeys). technical.md:115 says: "On save, the customer's cap must
+  be at most that number ... Anything else is refused." "That number" is `hold_mix_max_rebalances_per_30d: 2`
+  (line 114). Line 115 dates from c39c21c (2026-11-24); lines 113-114 were rewritten on 2026-11-26. features.md:64
+  ("any cap up to Steady's limit of 2") is stale in the same way, and features.md:66 corrects it. Expected: the save
+  rule bounds the cap by `hold_mix_rebalances_per_30d_choices`. Probable fix: the docs.
+  - **Fixed (2026-12-07, owner's answer):** technical.md's save rule names the choices (1, 2, 4 or 8 rebalances in any 30 days, or none) and says the app never sets a cap above 2 on its own. The "any cap up to 2" sentences in features.md, product.md and README.md are dated before 2026-11-26. Regression test: `tests/qa/test_qa_holdmix.py::test_the_app_docs_let_the_customer_save_every_cap_the_config_offers`.
+- **Q3**. MLflow 3.18 turns telemetry off only when `MLFLOW_DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when CI
+  or testing variables are present at import. Nothing in the repo sets them. With the variable set, the repro makes 0
+  requests. The proxy refused the request here (HTTP 403). This breaks a repo hard rule rather than a customer number,
+  so the owner may re-rank it.
+  - **Fixed (2026-12-07, owner's answer; TESTING.md #90):** `lab/tracking/__init__.py` sets `MLFLOW_DISABLE_TELEMETRY=true` before the package imports MLflow. Regression test: `tests/test_tracking.py::test_logging_a_study_sends_no_telemetry` (a fresh process with the CI variables removed, the switch unset or set to `false` by the shell: no request).
+- **Q18** (found by the lead after the round, running the quick tier). The 7 failures, each also failing on `31ac579`: `test_momentum.py::test_coin_costs_read_the_small_coin_multiplier` (expects 1,000 x (10 + 30) / 1e4 + 0.10 = 4.1 USD, gets 12.45 with the measured table); `test_momentum_run.py::test_the_dry_run_records_and_counts`; `test_protect_run.py::test_the_start_record_and_the_runlog_line_exist_before_any_bar_is_read` (expects a 2x pool fee of 10 bps; the measured pool fee is 0, so 2x is 0); `test_volsteady_scripts.py` and `test_downvol_scripts.py`: `test_the_plain_bundle_s_comparators_match_s_and_its_checks_stop` ("DID NOT RAISE Stop") and `test_stop_rule_13_at_the_grid_steps_and_the_book_sizes[... s = 0.30 orders differently at 2x]` (exit 0, expected 3). The 2x faults are injected by telling 2x from 1x by the pool fee, which is 0 at both since the measured costs: the class of TESTING.md #86, in tests written on main after the engine branch forked, so #86's fixes never reached them. Probable fix: tests only, as in #86 (tell 2x by gas; pin a fixed cost model where a test computes by hand). No `lab/` code is implicated, but per TESTING.md rule 1 the owner triages it.
+  - **Fixed (2026-12-07, owner's answer; TESTING.md #89):** tests only, nothing narrowed. The costs are read from `config/costs.yaml`, 2x is told from 1x by gas, and the hand computation runs on a fixed cost file with the placeholder values it pinned. The two "zero-fee copy" tests in the volsteady and downvol scripts now change a fee that is not already 0.

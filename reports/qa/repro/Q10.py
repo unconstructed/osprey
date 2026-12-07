@@ -4,7 +4,9 @@
 """Q2 repro: above the largest measured size (50,000 USD) slippage is held at the table's minimum, which the
 docstring calls pessimistic."""
 import inspect
+
 from lab.runner.reference import Costs
+
 c = Costs.from_yaml()
 doc = inspect.getdoc(Costs.slippage)
 print("Costs.slippage docstring:", doc.replace("\n", " "))

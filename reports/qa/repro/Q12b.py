@@ -7,10 +7,11 @@ Expected: every column within nautilus_portfolio.TOL = 1e-9 (the parity contract
 Nautilus rounds coin units to 1e-12 (nautilus.py 'Precision': 'a book of 10,000 USD at a price of 100,000 is off by at
 most 1e-7 USD per fill' and TOL 'is written down from that'); at 50 USD the same 1e-7 USD is 2e-9 of the wallet."""
 import numpy as np
-from tests.qa import scenarios as S
-from tests.qa import helpers as H
+
 from lab.runner import holdmix as hm
 from lab.runner import nautilus_portfolio as npf
+from tests.qa import helpers as H
+from tests.qa import scenarios as S
 
 panel = S.panel("diverge", seed=0)
 for col in ("open", "high", "low", "close"):

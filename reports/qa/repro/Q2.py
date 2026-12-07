@@ -9,15 +9,17 @@ Bar 1 fills the first buy at 100,000; bars 1-2 are flat (close == fill open), so
 to 1e-12 coin units: 1e-12 x 100,000 / 10,000 = 1e-11 of the book, above the 12-decimal rounding of the weight the
 rule sees), so it decides to rebalance at close 2 and pays a real leg at bar 3's moved open plus gas.
 """
+import numpy as np
 import pandas as pd
+
 from lab.runner import nautilus, reference
 from lab.runner.reference import Costs
 
 closes = [100_000.0, 100_000.0, 100_000.0, 101_000.0, 101_000.0]
 opens = [100_000.0, 100_000.0, 100_000.0, 100_500.0, 101_000.0]
 index = pd.date_range("2025-01-01", periods=len(closes), freq="D", tz="UTC", name="ts").as_unit("us")
-bars = pd.DataFrame({"open": opens, "high": [max(o, c) for o, c in zip(opens, closes)],
-                     "low": [min(o, c) for o, c in zip(opens, closes)], "close": closes, "volume": 1.0}, index=index)
+bars = pd.DataFrame({"open": opens, "high": [max(o, c) for o, c in zip(opens, closes, strict=True)],
+                     "low": [min(o, c) for o, c in zip(opens, closes, strict=True)], "close": closes, "volume": 1.0}, index=index)
 params = {"weight": 0.5, "every": 1, "band": 0.0}
 costs = Costs.from_yaml(capital_usd=10_000.0)
 ref = reference.constant_mix(params, bars, costs)
@@ -32,7 +34,7 @@ print("max |ret| difference:", (nt["ret"] - ref["ret"]).abs().max(), "vs nautilu
 # The same with the 50/50 monthly benchmark (every 30): flat for 31 bars at 100,000, then moving. The reference
 # skips the rebalance at close 30 (weight exactly 0.5) and waits to close 60; Nautilus rebalances at bar 31
 # (a small gap at bar 31's open: at a gapless open the leg is below MIN_LEG and nothing is sent).
-import numpy as np
+
 n = 70
 c = np.r_[np.full(31, 100_000.0), 100_000.0 * np.cumprod(np.full(n - 31, 1.01))]
 o = np.r_[c[0], c[:-1]]
@@ -40,7 +42,8 @@ o[31] = 100_050.0  # a small gap at the open after the flat close (real bars ope
 idx = pd.date_range("2025-01-01", periods=n, freq="D", tz="UTC", name="ts").as_unit("us")
 b2 = pd.DataFrame({"open": o, "high": np.maximum(o, c), "low": np.minimum(o, c), "close": c, "volume": 1.0}, index=idx)
 p2 = {"weight": 0.5, "every": 30}
-r2 = reference.constant_mix(p2, b2, costs); n2 = nautilus.run(reference.constant_mix, p2, b2, costs)
+r2 = reference.constant_mix(p2, b2, costs)
+n2 = nautilus.run(reference.constant_mix, p2, b2, costs)
 print("monthly 50/50, expected (reference) fill bars:", [int(i) for i in np.flatnonzero(r2["turnover"].to_numpy())])
 print("monthly 50/50, actual   (Nautilus)  fill bars:", [int(i) for i in np.flatnonzero(n2["turnover"].to_numpy())])
 print("monthly 50/50, max |position| difference:", (n2["position"] - r2["position"]).abs().max())

@@ -9,12 +9,7 @@ Round 1: 2026-12-07, base commit 31ac579, seed 20261207. Ids, severities and own
 
 from __future__ import annotations
 
-import json
-import os
 import re
-import subprocess
-import sys
-import textwrap
 import time
 import warnings
 from dataclasses import replace
@@ -66,16 +61,8 @@ def _day_bars(closes, opens, start="2025-01-01") -> pd.DataFrame:
 # --- major -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Q1: technical.md refuses on save the hold-mix caps above 2 that the app offers"
-)
-def test_q1_technical_md_save_rule_allows_every_cap_the_app_offers():
-    steady = yaml.safe_load((ROOT / "config" / "risk_levels.yaml").read_text())["steady"]
-    top = steady["hold_mix_max_rebalances_per_30d"]
-    above = [c for c in steady["hold_mix_rebalances_per_30d_choices"] if c == "none" or c > top]
-    assert above == [4, 8, "none"]  # the customer may pick these (owner, 2026-11-26)
-    tech = (ROOT / "docs" / "app" / "technical.md").read_text()
-    assert "On save, the customer's cap must be at most that number" not in tech
+# Q1 (the save rule refusing caps above 2) was fixed on 2026-12-07 in docs/app/; its test is now the plain
+# regression test tests/qa/test_qa_holdmix.py::test_the_app_docs_let_the_customer_save_every_cap_the_config_offers.
 
 
 @pytest.mark.xfail(
@@ -114,50 +101,8 @@ def test_q2_band_0_rules_decide_on_nautilus_as_on_the_reference_at_exact_prices(
     assert not problems, problems
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Q3: logging a study to MLflow sends telemetry to config.mlflow-telemetry.io"
-)
-def test_q3_logging_a_study_to_mlflow_makes_no_network_request(tmp_path):
-    """AGENTS.md: the lab sends no network traffic except to the data sources in lab/data/. A fresh process, as a
-    researcher runs `python -m lab.tracking.mlflow_log` from a terminal (no CI or pytest variables, which MLflow
-    reads as 'do not track'); every `requests` call is recorded and refused before it connects."""
-    code = textwrap.dedent(f"""
-        import json, time, requests
-        seen = []
-        def refuse(self, method, url, *a, **k):
-            seen.append(url)
-            raise requests.ConnectionError("refused by the test")
-        requests.sessions.Session.request = refuse
-        from lab.runner.reference import dip_buy
-        from lab.search.space import Param
-        from lab.search.study import SearchConfig, run_study
-        from lab.tracking import mlflow_log as ml
-        from tests.qa import scenarios as S
-        specs = [Param("drop", "float", 0.03, 0.25), Param("lookback", "int", 2, 20),
-                 Param("hold", "int", 3, 40), Param("stop", "float", 0.03, 0.25)]
-        run_study("t", dip_buy, specs, S.bars("calm", seed=3, n=400), {str(tmp_path)!r},
-                  SearchConfig(n_trials=2, n_workers=1, seed=1))
-        ml.log_study("t", {str(tmp_path)!r}, {f"sqlite:///{tmp_path / 'mlflow.db'}"!r})
-        for _ in range(50):
-            if seen:
-                break
-            time.sleep(0.1)
-        print("SEEN" + json.dumps(seen))
-    """)
-    ci = {
-        "PYTEST_CURRENT_TEST",
-        "PYTEST_XDIST_WORKER",
-        "CI",
-        "GITHUB_ACTIONS",
-        "MLFLOW_DISABLE_TELEMETRY",
-        "DO_NOT_TRACK",
-    }
-    env = {k: v for k, v in os.environ.items() if k not in ci}
-    proc = subprocess.run(
-        [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300
-    )
-    line = next(x for x in proc.stdout.splitlines() if x.startswith("SEEN"))
-    assert json.loads(line[4:]) == [], f"requests made: {line[4:]}"
+# Q3 (MLflow telemetry) was fixed on 2026-12-07 (TESTING.md #90); its test is now the plain regression test
+# tests/test_tracking.py::test_logging_a_study_sends_no_telemetry.
 
 
 # --- minor -------------------------------------------------------------------------------------------------

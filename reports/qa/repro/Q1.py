@@ -3,7 +3,10 @@
 # Ids inside the text below may be the feature report's working ids, not the FINDINGS.md id.
 """Q2: docs/app/technical.md says a cap above hold_mix_max_rebalances_per_30d (2) is refused on save; the same
 section, features.md, the config and the owner's record (2026-11-26) say the customer may pick 4, 8 or none."""
-import re, yaml
+import re
+
+import yaml
+
 steady = yaml.safe_load(open("config/risk_levels.yaml"))["steady"]
 print("config: max =", steady["hold_mix_max_rebalances_per_30d"], " choices =", steady["hold_mix_rebalances_per_30d_choices"])
 for path, pat in (("docs/app/technical.md", r"On save, the customer's cap must be at most that number.{0,200}"),

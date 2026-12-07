@@ -59,7 +59,8 @@ print(f"  actual:   cash used {net:.2f} USD = {net / piece:.3f} x the piece")
 print("case 3: tests/qa/scenarios crash80 seed 2 (opens within a few bp of the previous close), 5,000 USD, 1x costs,")
 print("         Y 30% Z 20% X 25% M 25%, start 30% crypto, f 0.75: the ladder's cash used against M x B")
 sys.path.insert(0, ".")
-from tests.qa import helpers as H, scenarios as S  # noqa: E402
+from tests.qa import helpers as H  # noqa: E402
+from tests.qa import scenarios as S  # noqa: E402
 
 panel = S.panel("crash80", 2)
 p = {"kind": "dip", "Y": 0.30, "Z": 0.20, "X": 0.25, "M": 0.25, "s0": 0.3, "f": 0.75, **LIM}

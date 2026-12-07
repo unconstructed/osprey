@@ -5,8 +5,12 @@
 downvol.downvol_backtest, although their only engine call is portfolio._simulate (through trend.run_states): run swaps
 _simulate in the rule's own module only. The same decisions run on Nautilus through run(trend.run_states, ...).
 Run from the repo root: uv run python <this file>"""
-from tests.qa import scenarios as S, helpers as H
-from lab.runner import downvol as D, nautilus_portfolio as NP, trend as T, volsteady as V
+from lab.runner import downvol as D
+from lab.runner import nautilus_portfolio as NP
+from lab.runner import trend as T
+from lab.runner import volsteady as V
+from tests.qa import helpers as H
+from tests.qa import scenarios as S
 
 lim, costs, panel = H.steady_limits(), H.costs_at(5_000), S.panel("crash80", seed=0)
 prm = {"lookback": 20, "target_vol": 0.6, "crypto_share": 0.6}

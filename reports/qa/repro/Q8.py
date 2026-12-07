@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from lab.runner import momentum as M
+from lab.runner.reference import Costs
 
 
 def coin(c, qv):
@@ -28,7 +29,7 @@ t = np.arange(400)
 panel = M.make_wide_panel({"BTCUSDT": coin(100 * 1.002 ** t, 1e9), "ETHUSDT": coin(50 * 1.001 ** t, 5e8),
                            "XUSDT": coin(10 * 1.003 ** t, 1e8)}, snapshot_id="w")  # BTC always above its SMA200
 params = {"lookback": 28, "k": 3, "filter": "btc_sma200"}
-from lab.runner.reference import Costs
+
 cc = M.CoinCosts(Costs.zero(), Costs.zero())  # zero costs: only the holdings can move a return (the wallet size cannot)
 full = M.momentum(params, panel, cc)
 for test0 in range(300, 307):

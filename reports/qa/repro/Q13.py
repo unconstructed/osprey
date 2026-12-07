@@ -6,10 +6,15 @@ brake'; dipbuy READINGS_PINNED['brake']), and the buy-back orders the START's mi
 triggers at once (I is still far below the year's high) and spends M of the cash again, the brake sells it again
 10% lower, and so on; with an all-USDC start the 'buy-back' buys nothing at all.
 Run from the repo root: uv run python <this file>"""
-import sys; sys.path.insert(0, ".")
-from tests.qa import scenarios as S, helpers as H
-from lab.runner import dipbuy as DB, protect as P
-from lab.runner.protect import wallet_values
+import sys
+
+sys.path.insert(0, ".")
+from lab.runner import dipbuy as DB  # noqa: E402
+from lab.runner import protect as P  # noqa: E402
+from lab.runner.protect import wallet_values  # noqa: E402
+from tests.qa import helpers as H
+from tests.qa import scenarios as S
+
 lim = H.limit_params()
 panel = S.panel("crash80", 0)  # BTC -83% / ETH -90% over a year, from row 60 to row 425
 costs = H.costs_at(5000)
@@ -24,7 +29,7 @@ print("stops:", r.attrs["stops"].tolist())
 print("buy-backs:", backs)
 print("ladder starts:", starts)
 print("ladders started within 1 close of a buy-back:", sum(any(0 < s - b <= 1 for b in backs) for s in starts))
-print("buy-back targets:", [tuple(v) for t, why, v in zip(r.attrs["orders"], r.attrs["reasons"], r.attrs["order_targets"]) if why == "buyback"][:2])
+print("buy-back targets:", [tuple(v) for t, why, v in zip(r.attrs["orders"], r.attrs["reasons"], r.attrs["order_targets"], strict=True) if why == "buyback"][:2])
 print("expected (owner: 'without draining the cash on a falling market'): at most one ladder spending M of the cash per fall")
 print("actual: ladders", len(starts), "; end value with brake", round(wallet_values(r["ret"].to_numpy(), 5000)[-1], 2),
       "; without brake", round(wallet_values(plain["ret"].to_numpy(), 5000)[-1], 2), "; ladders without brake", len(plain.attrs["ladders"]))

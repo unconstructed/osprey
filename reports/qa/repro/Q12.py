@@ -7,6 +7,7 @@ target in cash: 2e-9 of a 50 USD book at BTC 100,000, so position and turnover d
 TOL. In a 99.6% fall (the ruin scenario) the leftover cash grows against the shrinking coin value and ret differs too."""
 import numpy as np
 import pandas as pd
+
 from lab.runner import nautilus, reference
 from lab.runner.reference import Costs
 from tests.qa import scenarios as S
@@ -22,9 +23,9 @@ for wallet in (50.0, 10_000.0):
     for rule, p in ((reference.buy_and_hold, {"weight": 0.5}),):
         ref, nt = rule(p, bars, costs), nautilus.run(rule, p, bars, costs)
         d = np.abs(nt[COLS].to_numpy() - ref[COLS].to_numpy()).max(axis=0)
-        print(f"wallet {wallet:>8} {rule.__name__:12} expected max diff <= TOL {nautilus.TOL}; actual", dict(zip(COLS, d)))
+        print(f"wallet {wallet:>8} {rule.__name__:12} expected max diff <= TOL {nautilus.TOL}; actual", dict(zip(COLS, d, strict=True)))
 ruin = S.bars("ruin", 0)
 costs = Costs.from_yaml(capital_usd=50.0)
 ref, nt = reference.buy_and_hold({}, ruin, costs), nautilus.run(reference.buy_and_hold, {}, ruin, costs)
 d = np.abs(nt[COLS].to_numpy() - ref[COLS].to_numpy()).max(axis=0)
-print("ruin, 50 USD, buy_and_hold: expected max diff <= TOL; actual", dict(zip(COLS, d)))
+print("ruin, 50 USD, buy_and_hold: expected max diff <= TOL; actual", dict(zip(COLS, d, strict=True)))

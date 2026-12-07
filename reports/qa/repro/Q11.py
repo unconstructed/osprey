@@ -4,7 +4,9 @@
 """Q3 repro: AGENTS.md's quoted config/costs.yaml block lacks small_coin_cost_multiplier, which the file holds."""
 import re
 from pathlib import Path
+
 import yaml
+
 text = Path("AGENTS.md").read_text()
 m = re.search(r"```yaml\n(# config/costs\.yaml[^\n]*\n.*?)```", text, re.S)
 doc = yaml.safe_load(m.group(1))
