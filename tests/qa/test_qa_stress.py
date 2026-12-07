@@ -81,7 +81,8 @@ def test_a_two_worker_pool_of_wrapped_nautilus_runs_gives_the_serial_bytes():
     cases = _pool_cases()
     serial = [fn(*args) for fn, args in cases]
     with mp.get_context("spawn").Pool(2) as pool:
-        parallel = pool.starmap(operator.call, [(fn, *args) for fn, args in cases * 2])  # each case twice: likely on both workers
+        # each case twice, so each likely runs on both workers
+        parallel = pool.starmap(operator.call, [(fn, *args) for fn, args in cases * 2])
     for i, res in enumerate(parallel):
         _same_bytes(res, serial[i % len(cases)])
 

@@ -1,1 +1,144 @@
 # QA findings
+
+This file lists every finding of the qa-tester (`.claude/agents/qa-tester.md`), open and closed. Each open finding has a strict
+xfail in `tests/qa/test_findings.py`, and its reason starts with the finding's id. Each finding has a repro script in
+`reports/qa/repro/`; run it from the repo root.
+
+Severity:
+- critical: wrong money.
+- major: docs and code disagree on something a customer sees, engines disagree beyond documented differences, or a hard rule is broken.
+- minor: a crash on input the app never sends, a slowdown, or a smaller gap.
+- note: worth knowing.
+
+The fixer logs the bug in TESTING.md section 4 and sets the status here to "closed (<commit>)".
+
+Round 1: 2026-12-07, base commit `31ac579`, hypothesis seed `20261207`, synthetic data only (no `data/catalog/`).
+Each finder reproduced their finding twice. A reproduce skeptic confirmed every finding. Most were also read against the
+docs and the TESTING.md bug log by a spec skeptic. Duplicates found by several journeys are merged here, and their sources are named.
+
+## Open
+
+| Id | Found | Feature | Severity | Kind | One line | Repro | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| Q1 | 2026-12-07 | Hold this mix (docs) | major | doc-mismatch | `docs/app/technical.md`:115 refuses on save any cap above 2, but the config, technical.md:113, features.md:151 and the owner (2026-11-26) let the customer pick 4, 8 or none | `uv run python reports/qa/repro/Q1.py` | director | open |
+| Q2 | 2026-12-07 | The engines (Nautilus, band 0) | major | engine-difference | At a close equal to the last fill price, a band-0 rule trades on Nautilus where the reference does not. The 1e-12-unit rounding survives the 12-decimal weight the rule sees, so Nautilus sends a real leg that pays gas, in both `nautilus.py` and `nautilus_portfolio.py` | `uv run python reports/qa/repro/Q2.py`; `uv run python reports/qa/repro/Q2b.py` | lab-engineer | open |
+| Q3 | 2026-12-07 | Search and MLflow tracking | major | config-mismatch | `lab.tracking.mlflow_log.log_study` sends a request to `config.mlflow-telemetry.io`, because MLflow 3.18 telemetry is on by default. This breaks AGENTS.md's network rule | `uv run python reports/qa/repro/Q3.py` | lab-engineer | open |
+| Q4 | 2026-12-07 | The costs a customer pays | minor | doc-mismatch | AGENTS.md "Costs" and the `fees.py` docstring say slippage grows with trade size. The measured table falls above 1,000 USD (30/54/26/5 bps), and a 50,000 USD small-coin swap costs fewer dollars than a 48,000 USD one | `uv run python reports/qa/repro/Q4.py` | director | open |
+| Q5 | 2026-12-07 | Hold this mix | minor | doc-mismatch | "Counted" means two things. The config and features.md say limit fixes are not among the cap's trades, but `holdmix`'s docstring and `path_metrics` call them counted (with cap 1, `max_in_30d` shows 4) | `uv run python reports/qa/repro/Q5.py` | director | open |
+| Q6 | 2026-12-07 | Buy-the-dip rule | minor | doc-mismatch | A ladder "buy" is a target-weight order filled at the next open. It can sell a coin, use up to 5.7x its piece on gap opens, and exceed M x B by a hair. PLAN.md and features.md say the ladder never sells and buys X% of the cash | `uv run python reports/qa/repro/Q6.py` | quant-researcher | open |
+| Q7 | 2026-12-07 | Bold momentum | minor | code-bug | When a book is force-sold to exactly 0 USD (every holding delisted for less than its gas, 50 USD wallet, K = 3), the engine divides 0 by 0. The result is NaN rows with no error, or a "nan%" refusal | `uv run python reports/qa/repro/Q7.py` | quant-researcher | open |
+| Q8 | 2026-12-07 | Bold momentum | minor | code-bug | `WARMUP` = 200 leaves the `btc_sma200` filter off at the Monday that sets a walk-forward block's first kept rows, so 1 to 5 rows hold only USDC | `uv run python reports/qa/repro/Q8.py` | quant-researcher | open |
+| Q9 | 2026-12-07 | Search and MLflow tracking | minor | code-bug | A trial left RUNNING by a killed search worker is counted by the walk-forward (DSR) but is never logged to MLflow, on this or any later call | `uv run python reports/qa/repro/Q9.py` (add `--kill` for a real SIGTERM) | lab-engineer | open |
+| Q10 | 2026-12-07 | The costs a customer pays | note | doc-mismatch | Above 50,000 USD, slippage is held at 5 bps, the lowest value on the measured curve, and `Costs.slippage`'s docstring calls this "pessimistic". Nothing was measured above 50,000 USD | `uv run python reports/qa/repro/Q10.py` | lab-engineer | open |
+| Q11 | 2026-12-07 | The costs a customer pays | note | doc-mismatch | AGENTS.md's quoted `config/costs.yaml` block leaves out `small_coin_cost_multiplier: 2.0`, and AGENTS.md never says that small coins pay pool fee and slippage x2 | `uv run python reports/qa/repro/Q11.py` | director | open |
+| Q12 | 2026-12-07 | The engines (Nautilus precision) | note | engine-difference | `nautilus.TOL` (1e-9) is derived for a 10,000 USD book. At a 50 USD wallet with BTC near 100,000 USD, both Nautilus runners differ from the reference by up to 1.7e-9 (4e-8 at BTC 1e7). The decisions are identical and the money is under 1e-7 USD | `uv run python reports/qa/repro/Q12.py`; `Q12b.py`; `Q12c.py` | lab-engineer | open |
+| Q13 | 2026-12-07 | Buy-the-dip rule with protect my gains | note | doc-mismatch | Behind a brake, the dip rule's buy-back restores only the start's mix, which is nothing for an all-USDC start. It also re-arms the ladder, which re-triggers at once: 9 ladders after 9 buy-backs on crash80, against 1 without the brake | `uv run python reports/qa/repro/Q13.py` | quant-researcher | open |
+| Q14 | 2026-12-07 | Buy-the-dip rule | note | code-bug | A capped ladder buy of a few cents is still sent and pays more gas than it buys: 0.16 USD sent against 0.30 USD of fees, and it also sold ETH | `uv run python reports/qa/repro/Q14.py` | quant-researcher | open |
+| Q15 | 2026-12-07 | Buy-the-dip rule (docs) | note | doc-mismatch | `docs/app/features.md`'s buy-the-dip row says the study is "not yet run". Run 0 ran and was audited (default Y 30% Z 10% X 25% M 100%, NOT ROBUST) | `uv run python reports/qa/repro/Q15.py` | director | open |
+| Q16 | 2026-12-07 | Steady studies' rules on Nautilus | note | code-bug | `nautilus_portfolio.run` and `wrap` refuse `volsteady.vol_backtest` and `downvol.downvol_backtest` ("not a portfolio rule"). The same decisions run through `run(trend.run_states, ...)` and agree to 2.5e-12 | `uv run python reports/qa/repro/Q16.py` | lab-engineer | open |
+| Q17 | 2026-12-07 | Protect my gains (stress) | note | perf | Run time per bar grows with history. Each stop triggers a full re-run, so total time is about stops x bars: 24-30 us/bar for 1 hourly year (7 stops), 100-107 us/bar for 6 years (40 stops) | `uv run python reports/qa/repro/Q17.py` | quant-researcher | open |
+
+## Details of the open findings
+
+- **Q1** (found by the hold-this-mix and Steady journeys). technical.md:115 says: "On save, the customer's cap must
+  be at most that number ... Anything else is refused." "That number" is `hold_mix_max_rebalances_per_30d: 2`
+  (line 114). Line 115 dates from c39c21c (2026-11-24); lines 113-114 were rewritten on 2026-11-26. features.md:64
+  ("any cap up to Steady's limit of 2") is stale in the same way, and features.md:66 corrects it. Expected: the save
+  rule bounds the cap by `hold_mix_rebalances_per_30d_choices`. Probable fix: the docs.
+- **Q2** (found by the Balanced dip-buying and Steady journeys).
+  - Single asset: `constant_mix` with band 0, BTC at 100,000 USD, a 10,000 USD book. At a flat close Nautilus sees a
+    weight of 0.49999999999696. It fills bars 1, 3 and 4 where the reference fills only 1 and 4: a ret difference of
+    2.7e-5. The monthly 50/50 benchmark (constant_mix every 30) fills a month early.
+  - Multi-asset: `rebalance` with w_btc 0.58 and band 0 on `discrete` seed 1, at 5,000 USD. Nautilus also fills bars
+    30 and 31 (1.58 USD legs, 0.157 USD cost each): a ret difference of 3.2e-5.
+  - Reach: wallets of 50 to 5,000 USD show it; at 50,000 USD and above the rounding absorbs it.
+  - The rounding comment at `nautilus.py`:220-224, TESTING.md #83 (d) and #87 (d) claim parity in this case.
+  - Band 0 is in no study's search box and is not a customer setting. The 50/50 monthly benchmark uses it, and
+    exact repeats of a fill price are rare on real data.
+- **Q3**. MLflow 3.18 turns telemetry off only when `MLFLOW_DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when CI
+  or testing variables are present at import. Nothing in the repo sets them. With the variable set, the repro makes 0
+  requests. The proxy refused the request here (HTTP 403). This breaks a repo hard rule rather than a customer number,
+  so the owner may re-rank it.
+- **Q4**. Expected (AGENTS.md:154, `lab/costs/fees.py`:4): slippage does not fall with size. Actual, as read from the
+  config: 54 bps at 1,000 USD, 26 at 10,000 and 5 at 50,000. The falling shape comes from 0x's LunarBase source at
+  small sizes (reports/costs/2026-11-25.md:48, 62). `tests/test_costs.py::test_slippage_grows_with_size` pins growth on
+  the placeholder `Costs()` only. Probable fix: make the docs describe the measured table.
+- **Q5**. `config/risk_levels.yaml`:9 and features.md:150 say limit fixes are not among the cap's trades.
+  `holdmix.py`:18 says "Counted; it restarts the wait", `path_metrics` counts them, and features.md:76 and 452 say both.
+  The behaviour itself is consistent: `check_path` leaves limit fixes out, and 20,790 runs agree with an oracle. Only
+  the words differ, plus a metric named as if it measured the cap.
+- **Q6**. `dipbuy.py`:614 sends the weights at close t plus (f, 1-f) x piece / V_t, as PLAN.md:128-130 pins.
+  `portfolio._simulate` then fills |target - drifted| x V_open. PLAN.md:89, 136 and 471 say "the ladder never sells".
+  On real 24/7 opens the overshoot is about 1.0003x M x B; the large effects need ±30% gaps at the open.
+- **Q7**. `momentum.py`:414 caps a forced sale's fee at its proceeds, so the book can reach exactly 0. Lines 426, 436,
+  446 and 447 then divide by it. TESTING.md rule 5 counts a divide-by-zero inside `lab/` as a bug. Expected: finite
+  values (return -1 on the ruin row, then 0), or a clean refusal on the ruin row.
+- **Q8**. `_risk_on` needs t >= 199 (`momentum.py`:253-256), but the Monday that decides a block's first kept rows is
+  at slice row 193-198. Blocks starting Wednesday to Sunday keep 5 to 1 rows in USDC that a continuous run holds in
+  coins. Run 0 is not affected, since no fold chose `btc_sma200`. A `WARMUP` of 206 closes the gap; changing it needs a
+  dated amendment before any rerun.
+- **Q9**. `mlflow_log.py`:16 and :106-110 skip any trial that is not FINISHED, and no Optuna heartbeat is set, so a
+  killed trial stays RUNNING for good. `walkforward.py`:41 still counts it. The journal, DSR and PBO are unaffected,
+  but MLflow fails hard rule 8 for that trial.
+- **Q10**. `lab/runner/reference.py`:215 says "pessimistic: never extended downward", and `tests/test_costs.py`:77-80
+  pins that. A 1,000,000 USD wallet's 600,000 USD first buy pays 20 bps all-in, less than a 100 USD swap (45 bps). The
+  cost report's direct-route impact at 50,000 USD is already 16-22 bps.
+- **Q11**. `config/costs.yaml`:13 holds `small_coin_cost_multiplier: 2.0` (owner, 2026-11-25), and
+  `momentum.coin_costs` requires it. Every value the AGENTS.md block does quote matches the file.
+- **Q12** (found by the hold-this-mix, protect, Balanced and Steady journeys). One 1e-12-unit step moves the weight by
+  about 1e-12 x price / wallet. Measured differences:
+  - 1.72e-9: single asset, 50 USD, BTC ~100,000.
+  - 1.47e-9: hold this mix, 50 USD, BTC up to 125,000.
+  - 4.4e-8: BTC ~1e7, 50 USD.
+  - 1.7e-9: BTC ~1e7, 5,000 USD.
+  - In the protect sweep, 44 of 1,248 runs (all `scaled_up`) were past TOL, with identical events.
+
+  `nautilus.py`:23-25 derives TOL for one book size only. Fix direction: state TOL as a function of price / wallet, or
+  document the range where it holds.
+- **Q13**. This is the pinned reading `READINGS_PINNED['brake']` (`dipbuy.py`:552-557; PLAN.md section 5, "Behind a
+  brake"; tests only, not in the grid). It conflicts with features.md:316 ("buys back automatically") and with
+  PLAN.md's own reason for the 365-day high. The owner should settle it before the app combines the two tools.
+- **Q14**. In `dipbuy.py`:602-614 the only floor is `a <= LIMIT_TOL`, and `READINGS_PINNED['caps']` documents that
+  floor. The verifier therefore reads this as pinned design with no minimum order size, not a code bug. It was not seen
+  at the suggested default (0 of 129 orders). At 50 USD with X = 1%, a whipsaw drained a wallet to 0.07 USD through gas.
+- **Q15**. features.md:292 disagrees with `research/buy-the-dip/RESULTS.md` (run 0 on e62233e, AUDIT.md PASS).
+  RESULTS.md also notes that the caps keep 22% in USDC, so "M = 100% of my cash" can never be reached; the row says
+  neither.
+- **Q16**. `nautilus_portfolio.py`:404-414 swaps `_simulate` only in the rule's own module, but `volsteady` and
+  `downvol` reach it through `trend.run_states`. Both modules are documented as scouting only. The verifier reads this
+  as a missing capability rather than a bug; it matters once these rules need a Nautilus result (hard rule 3).
+- **Q17**. `protect.py`:36-38 finds stops by re-running (`run_overlay`'s loop at :646-660). This is harmless for the
+  studies' 24-month daily windows. It matters for long hourly runs and for any long backtest the app shows a customer.
+  The slowest extreme run took 10.3 s of CPU. The owner may accept it as design.
+
+## Unconfirmed
+
+None this round. The soak (300 examples a property, seed 20261207) found no new failure.
+
+## Refuted (do not file again unless the docs or the code change)
+
+- **R1** (hold this mix): "the config's no-cap choice `none` is refused by `holdmix.wait_days`". Refuted:
+  - No code under `lab/`, `research/` or `scripts/` reads `hold_mix_rebalances_per_30d_choices`.
+  - The config comment documents "none = no cap", and `tests/test_portfolio.py`:721 and 728 pin the string and its
+    mapping to None.
+  - The readers that docs/app names are the app's rule engine and trade router, not `wait_days`.
+
+  Documented as: `config/risk_levels.yaml`:13-15; `tests/test_portfolio.py`:721, 728; the `wait_days` docstring
+  (None = no cap).
+- **R2** (protect my gains): "the buy-the-dip rule, alone or behind the brake, cannot run on NautilusTrader". Refuted
+  as a finding: no doc says it runs on Nautilus, and no buy-the-dip number is shown to customers yet. The Nautilus rerun
+  before the app shows one (hard rule 3) is still a step to do, and it needs `BuyStep`'s bit-exact shadow book
+  reworked. Documented as: `research/buy-the-dip/PLAN.md`:7-9 (SCOUTING ONLY, Nautilus work on hold); README.md:23;
+  RESULTS.md:4, 544; `dipbuy.py`:3-4, 31-36; `nautilus_portfolio.py`:10-12, 38.
+- **R3** (buy-the-dip rule): the same subject as R2, filed again by the dip journey ("refused by
+  `nautilus_portfolio.run`, ConsistencyError at close 1 through the overlay"). Refuted for the same reasons; also
+  AUDIT.md:10.
+- **R4** (protect my gains): "rebound-5 buys back while the market still falls, but features.md says 'when the market
+  turns up'". Refuted: in features.md:316, "turns up" describes the trend mode (PLAN.md:33). Rebound is not an offered
+  mode, only a test result. The behaviour is as PLAN.md section 5 pins it (I_c >= 0.95 I_t after 7 days). If the owner
+  ever offers rebound modes, the app text needs its own wording for them. Documented as:
+  `research/protect-gains/PLAN.md`:32-34, 115; features.md:316.
+
+## Closed
+
+None yet.

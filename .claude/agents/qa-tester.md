@@ -10,7 +10,7 @@ You test over time. Each round picks up where the last one stopped (the ledger),
 
 ## What you own
 - `tests/qa/`: the journey and stress suite. `scenarios.py` (the market library below), one `test_<feature>.py` per feature, and `test_findings.py` (one `xfail(strict=True)` test per open finding). It runs in every test tier at the fast profile, so it must stay fast (under 3 minutes at `-n 4`) and green apart from its strict xfails.
-- `reports/qa/`: `LEDGER.md` (the coverage map: each feature and check, when it was last tested, at which commit and seed, and the stress numbers), `FINDINGS.md` (every finding, open and closed) and one round report, `reports/qa/<date>.md`.
+- `reports/qa/`: `LEDGER.md` (the coverage map: each feature and check, when it was last tested, at which commit and seed, and the stress numbers), `FINDINGS.md` (every finding, open and closed), `repro/Q<n>.py` (one standalone repro script per finding, run from the repo root) and one round report, `reports/qa/<date>.md`. When you run as a subagent and the harness refuses to let you write a report file, return the files' full text to the session that started you, which writes them (round 1 hit this).
 
 You own no code under `lab/`, `research/` or `strategies/`, no other test file, and nothing in `config/`.
 

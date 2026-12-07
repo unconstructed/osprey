@@ -202,7 +202,7 @@ def my_book(panel: pd.DataFrame, schedule: dict, wallet: float, stress: float, e
     cash, units, last = float(wallet), {}, {}
     prev = cash
     rows = {k: np.zeros(n) for k in ("ret", "turnover", "cost", "position", "n_held")}
-    held, legs, cash_path = [set()], [], [cash]
+    held, legs, cash_path, refs = [set()], [], [cash], []
     for t in range(1, n):
         for s in syms:
             if np.isfinite(c[s][t - 1]):
@@ -248,11 +248,12 @@ def my_book(panel: pd.DataFrame, schedule: dict, wallet: float, stress: float, e
         rows["n_held"][t] = len(units)
         if traded:
             rows["turnover"][t], rows["cost"][t] = traded / v_ref, paid / v_ref
+            refs.append(v_ref)
         assert cash >= 0.0 and all(u > 0.0 for u in units.values())  # spot only: no debt, no short
         held.append(set(units))
         cash_path.append(cash)
         prev = value
-    return {"rows": rows, "held": held, "legs": legs, "end": prev, "cash": cash_path}
+    return {"rows": rows, "held": held, "legs": legs, "end": prev, "cash": cash_path, "refs": refs}
 
 
 def engine_legs_of(res: pd.DataFrame) -> dict:
@@ -292,6 +293,10 @@ def check_against_book(panel, res, schedule, wallet, stress, k):
     validate_result(res, pd.DataFrame(index=panel.index))
     assert res.attrs["n_trades"] == len(res.attrs["trade_returns"]) == int((res["turnover"] > 0).sum())
     assert res.attrs["forced"] == int(f["forced"].sum())
+    # one trade return per trading row: its V_ref to the next trading row's V_ref, the last to the end value
+    ends = [*book["refs"][1:], book["end"]] if book["refs"] else []
+    np.testing.assert_allclose(res.attrs["trade_returns"], [e / s - 1.0 for s, e in zip(book["refs"], ends, strict=True)],
+                               rtol=0, atol=1e-11)
     assert (res["n_held"] <= k).all()
     return book
 

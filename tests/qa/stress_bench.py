@@ -109,13 +109,17 @@ def rss_kb(field: str = "VmRSS") -> int:
 def timed(fn, repeats: int) -> dict:
     """scripts/nautilus_throughput.py's method: one warm-up call, then the mean of ``repeats`` calls."""
     result = fn()
-    cpu0, wall0 = time.process_time(), time.perf_counter()
+    cpus = []
+    wall0 = time.perf_counter()
     for _ in range(repeats):
+        c0 = time.process_time()
         result = fn()
-    cpu = (time.process_time() - cpu0) / repeats
+        cpus.append(time.process_time() - c0)
+    cpu = sum(cpus) / repeats
     wall = (time.perf_counter() - wall0) / repeats
     return {
         "cpu_s": cpu,
+        "cpu_s_best": min(cpus),  # the least disturbed by another agent's load; the history section uses it
         "wall_s": wall,
         "per_hour_core": 3600.0 / cpu,
         "per_hour_wall": 3600.0 / wall,
@@ -158,7 +162,9 @@ def section_throughput(quick: bool) -> dict:
         hourly = label.startswith("hourly")
         for name, kind, fn in engine_cases(costs):
             nt = "nautilus" in name
-            repeats = (1 if quick else 2) if (nt and hourly) else (2 if quick else 5) if (nt or hourly) else 20
+            # Nautilus daily runs take 0.05-0.15 s: 5 repeats under another agent's load read 40,000/h where 20 read
+            # 64,000/h (2026-12-07), so daily Nautilus gets 20
+            repeats = (1 if quick else 2) if (nt and hourly) else (2 if quick else 20) if nt else 5 if hourly else 20
             row = {"bars": label, "engine": name, **timed(lambda f=fn, m=mk[kind]: f(m), repeats), "load": load()}
             out["rows"].append(row)
             print(f"  {label:13} {name:44} {row['per_hour_core']:>10,.0f}/h/core  fills {row['fills']}", flush=True)
@@ -235,12 +241,12 @@ def section_history(quick: bool) -> dict:
                 continue
             src = bars if kind == "bars" else panel
             nt = name.startswith("nautilus")
-            reps = (1 if freq == "hourly" else 3) if nt else (3 if freq == "hourly" else 10)
+            reps = (2 if freq == "hourly" else 5) if nt else (5 if freq == "hourly" else 10)
             times = []
             for n in sizes:
                 piece = src.iloc[:n]
                 t = timed(lambda f=fn, m=piece: f(m), reps)
-                times.append((n, t["cpu_s"]))
+                times.append((n, t["cpu_s_best"]))  # mean of 3 read a 3x growth that min of 5 showed flat (2026-12-07)
             first_n, first_t = times[0]
             rows = [
                 {
@@ -258,8 +264,29 @@ def section_history(quick: bool) -> dict:
             out["rows"].append(row)
             per = ", ".join(f"{r['us_per_bar']:.2f}" for r in rows)
             print(f"  {freq:6} {name:36} us/bar {per}   marginal last/first {m3 / m1:.2f}", flush=True)
+    out["protect"] = protect_history(quick)
     out["load_end"] = load()
     return out
+
+
+def protect_history(quick: bool) -> list[dict]:
+    """Protect my gains (line A 10%, wait30, the 78% crypto mix, no cap) on hourly prefixes: the brake's stops are
+    found by re-running (protect.py module docstring: one full pass per stop), so its time grows ~ stops x bars."""
+    panel = S.panel("hourly_long")
+    tool = P.tool_params((0.58, 0.20), H.steady_limits(), band=0.3, wait=1)
+    brake = {"line": "A", "level": 0.10, "mode": "wait30", "reading": "counts"}
+    rows = []
+    for n in (8_760, 17_520) if quick else (8_760, 17_520, 35_040, 52_584):
+        piece = panel.iloc[:n]
+        sig = P.index_signal(piece, 0.58 / 0.78)
+        t = time.process_time()
+        res = P.protect({**tool, **brake}, piece, H.costs_at(5_000), sig)
+        cpu = time.process_time() - t
+        stops = len(res.attrs["stops"])
+        rows.append({"n": n, "stops": stops, "cpu_s": cpu, "us_per_bar": 1e6 * cpu / n,
+                     "us_per_bar_per_stop": 1e6 * cpu / n / max(1, stops), "load": load()})
+        print(f"  hourly protect A10% wait30 n {n:6} stops {stops:3} us/bar {1e6 * cpu / n:7.1f}", flush=True)
+    return rows
 
 
 # ------------------------------------------------------------------------------------------------ memory
