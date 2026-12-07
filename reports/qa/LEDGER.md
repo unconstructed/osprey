@@ -11,8 +11,7 @@ with the "Next round's picks" at the bottom and re-run every open finding in `re
 - **Hypothesis seed:** `20261207`.
 - **Data:** synthetic only, from the scenario library. There is no `data/catalog/` here, and no validate or test bar
   was read.
-- **Hard rule 11:** the full test tier was not run this round. The findings are recorded against `31ac579` without
-  that check.
+- **Hard rule 11:** the quick tier (`uv run pytest -m "not slow" -n 4`) ran after the round, on `109138d` with the QA suite: 3,671 passed, 17 xfailed, 7 failed (774 s). The same 7 fail on `31ac579` without any QA file, so they are Q18, not caused by the QA suite. The full tier (coverage, slow tests) was not run.
 - **Suite:** `tests/qa` has 382 tests: 365 pass and 17 are strict xfails, one per open finding.
   - Fast profile at `-n 4`: 39 s.
   - Soak (300 examples per property, `--hypothesis-seed=20261207`, `-n 4`): 365 passed, 17 xfailed, in 163 s.
