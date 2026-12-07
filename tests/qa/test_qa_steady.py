@@ -64,6 +64,10 @@ MIN_LEG = NP.MIN_LEG
 COLS = list(H.ALL_COLUMNS)
 STRESS = st.sampled_from([1.0, 2.0])
 WALLET = st.sampled_from(H.WALLETS)
+# Load the re-exported checkers now: importing tests/test_trend.py inside a running @given trips hypothesis'
+# nested-@given health check (its module-level @given decorators run on import).
+UNIT_BOOK, VECTOR_BOOK, RUN_CHECKED, TAMPER_FROM = H.unit_book, H.vector_book, H.run_checked, H.tamper_from
+TARGET_OF, REFUSAL = H.target_of, H.REFUSAL
 SLOW = settings(deadline=None, suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
 
 
@@ -75,7 +79,9 @@ def steady_settings(draw) -> dict:
     """steady.py's four settings, drawn from the feasible set with the margin: s in (0, 0.78], f such that neither
     coin's target passes 0.58, the band relative to the crypto share (0 to 1: 1 never rebalances after the first
     buy), checks from daily to every 90 rows. The ends are drawn often."""
-    s = draw(st.one_of(st.sampled_from([0.05, 0.30, COIN_CAP, 0.60, CRYPTO_CAP]), st.floats(0.01, CRYPTO_CAP)))
+    s = draw(
+        st.one_of(st.sampled_from([0.05, 0.30, COIN_CAP, 0.60, CRYPTO_CAP]), st.floats(0.01, CRYPTO_CAP))
+    )
     lo, hi = max(0.0, 1.0 - COIN_CAP / s), min(1.0, COIN_CAP / s)
     u = draw(st.one_of(st.sampled_from([0.0, 0.5, 1.0]), st.floats(0.0, 1.0)))
     return {
@@ -119,32 +125,66 @@ def check_limits(res: pd.DataFrame) -> None:
 
 
 def check_book(panel: pd.DataFrame, params: dict, res: pd.DataFrame, costs) -> None:
-    out, _, _, _, dust = H.unit_book(panel, H.target_of(params), res, costs)
+    """Every column equals the independent book to 1e-12. Near ruin (gas eating most of a 50 USD wallet) each fill
+    multiplies the round-off of the wallet's value by 1 / (1 - its fees), so the bound is max(1e-12, 1e-14 x the
+    path's product of those factors): measured on missing_close seed 0, 50 USD, 5% ETH rebalanced daily, the
+    relative value difference is about 5e-15 x that product (1.6e-12 on a bar whose fees took 95% of 0.16 USD)."""
+    out, _, _, _, dust = UNIT_BOOK(panel, TARGET_OF(params), res, costs)
     assert (np.asarray(dust) <= 1e-12).all()
+    cond = np.cumprod(1.0 / (1.0 - np.minimum(out["cost"], 0.999999)))
+    atol = np.maximum(1e-12, 1e-14 * cond)
     for c in COLS:
-        np.testing.assert_allclose(res[c].to_numpy(), out[c], rtol=0, atol=1e-12, err_msg=c)
+        assert (np.abs(res[c].to_numpy() - out[c]) <= atol).all(), c
 
 
 def check_vector_book(panel: pd.DataFrame, res: pd.DataFrame, costs) -> None:
-    out, _, _, _ = H.vector_book(panel, res, costs)
+    out, _, _, _ = VECTOR_BOOK(panel, res, costs)
     for c in COLS:
         np.testing.assert_allclose(res[c].to_numpy(), out[c], rtol=0, atol=1e-12, err_msg=c)
 
 
 def round_off_bars(res: pd.DataFrame) -> list[int]:
-    """Fill bars where ``portfolio.py`` traded a leg of round-off size (|weight change| <= MIN_LEG): Nautilus never
-    sends one (TESTING.md #36, #83, #87, #88)."""
+    """Fill bars where ``portfolio.py`` traded a leg Nautilus never sends: one of round-off size (|weight change| <=
+    MIN_LEG; TESTING.md #36, #83, #87, #88) or one below a 1e-12-unit step (the module docstring of
+    ``nautilus_portfolio``: such a leg "cannot be sent and pays nothing"; reached when a 50 USD wallet has dwindled)."""
     f = res.attrs["fills"]
     if not len(f):
         return []
-    small = (f["weight_after"] - f["weight_before"]).abs() <= MIN_LEG
+    small = ((f["weight_after"] - f["weight_before"]).abs() <= MIN_LEG) | (f["units"] < 1e-12)
     return sorted(set(f.loc[small, "bar"].tolist()))
 
 
-def check_parity(ref: pd.DataFrame, nt: pd.DataFrame) -> None:
-    """Nautilus equals portfolio.py to TOL on every column and lists every order of portfolio.py; an extra Nautilus
-    order fills nothing (#87 (d)). From the first bar where portfolio.py traded a round-off leg (documented), only the
-    bars before it are compared."""
+def fixed_point_bound(panel: pd.DataFrame, ref: pd.DataFrame, capital: float) -> float:
+    """The parity bound: ``nautilus.TOL``, or the documented 12-decimal precision if larger. A coin balance is
+    rounded to 1e-12 units, which moves a weight by up to 1e-12 x price / wallet; the bound is 4 times that at the
+    highest price and the smallest wallet value of the run (two coins, a sell and a buy). It exceeds TOL only for
+    small wallets at high prices (round 1's finding: TOL itself does not hold there)."""
+    price = max(float(panel[(a, "high")].max()) for a in P.ASSETS)
+    value = capital * float(np.min(np.cumprod(1.0 + ref["ret"].to_numpy())))
+    return max(TOL, 4e-12 * price / value)
+
+
+def run_both(ref_call, nt_call):
+    """``(ref, nt)``, or ``None`` when portfolio.py refuses a fill it cannot pay (gas on a dwindled 50 USD wallet:
+    documented). Then Nautilus must refuse too, on the same bar or later (later only when portfolio.py paid gas on
+    legs Nautilus never sends)."""
+    try:
+        ref = ref_call()
+    except ValueError as exc:
+        match = REFUSAL.fullmatch(str(exc))
+        assert match is not None, exc
+        with pytest.raises(ValueError) as nt_exc:
+            nt_call()
+        nt_match = REFUSAL.fullmatch(str(nt_exc.value))
+        assert nt_match is not None and pd.Timestamp(nt_match[1]) >= pd.Timestamp(match[1]), nt_exc.value
+        return None
+    return ref, nt_call()
+
+
+def check_parity(ref: pd.DataFrame, nt: pd.DataFrame, bound: float = TOL) -> None:
+    """Nautilus equals portfolio.py to ``bound`` (TOL, or :func:`fixed_point_bound`) on every column and lists every
+    order of portfolio.py; an extra Nautilus order fills nothing (#87 (d)). From the first bar where portfolio.py
+    traded a leg Nautilus never sends (documented), only the bars before it are compared."""
     ro = round_off_bars(ref)
     end = ro[0] if ro else len(ref)
     ref_orders, nt_orders = set(ref.attrs["orders"].tolist()), set(nt.attrs["orders"].tolist())
@@ -154,13 +194,14 @@ def check_parity(ref: pd.DataFrame, nt: pd.DataFrame) -> None:
     assert not {t + 1 for t in extra} & nt_fills, sorted(extra)
     if not ro:
         assert nt.attrs["n_trades"] == ref.attrs["n_trades"]
-    np.testing.assert_allclose(nt[COLS].to_numpy()[:end], ref[COLS].to_numpy()[:end], rtol=0, atol=TOL)
+    np.testing.assert_allclose(nt[COLS].to_numpy()[:end], ref[COLS].to_numpy()[:end], rtol=0, atol=bound)
 
 
-def scaled_out_of_tol(name: str, wallet: float) -> bool:
-    """Prices x1000 at a wallet under 50,000 USD: the 12-decimal unit step exceeds TOL (round 1's finding on small
-    wallets at high prices); not drawn in the parity journeys, which pin everything else."""
-    return name == "scaled_up" and wallet < 50_000
+def band0_on_exact_prices(name: str, prm: dict) -> bool:
+    """Band 0 on a market whose prices return exactly to an earlier fill price: portfolio.py sees the weight exactly
+    on its target and orders nothing, Nautilus sees it a fixed-point hair off and orders, and the next open's gap
+    makes that a real trade (round 1's finding on band 0); not drawn in the parity journeys."""
+    return prm.get("band_rel") == 0.0 and name in ("discrete", "flat200")
 
 
 # ------------------------------------------------------------------------------------------------ the limits
@@ -171,7 +212,7 @@ def test_the_limits_the_code_reads_are_the_ones_the_docs_state():
     assert sorted(LIM["coins"]) == ["BTC", "ETH", "USDC"]
     raw = yaml.safe_load((ROOT / "config" / "risk_levels.yaml").read_text())["steady"]
     assert raw["hold_mix_max_rebalances_per_30d"] == 2
-    assert raw["hold_mix_rebalances_per_30d_choices"] == [1, 2, 4, 8, None]
+    assert raw["hold_mix_rebalances_per_30d_choices"] == [1, 2, 4, 8, "none"]  # YAML reads `none` as a string
     features = (ROOT / "docs" / "app" / "features.md").read_text()
     assert "at least 20% cash, at most 60% per coin, and a drawdown budget of 35%" in features
     assert "up to 80% crypto (78% with the 2-point margin)" in features
@@ -185,8 +226,14 @@ def test_the_limits_the_code_reads_are_the_ones_the_docs_state():
 
 @pytest.mark.parametrize(
     ("w_btc", "w_eth"),
-    [(0.0, 0.0), (COIN_CAP, CRYPTO_CAP - COIN_CAP), (CRYPTO_CAP - COIN_CAP, COIN_CAP), (0.39, 0.39), (COIN_CAP, 0.0),
-     (0.0, COIN_CAP)],
+    [
+        (0.0, 0.0),
+        (COIN_CAP, CRYPTO_CAP - COIN_CAP),
+        (CRYPTO_CAP - COIN_CAP, COIN_CAP),
+        (0.39, 0.39),
+        (COIN_CAP, 0.0),
+        (0.0, COIN_CAP),
+    ],
 )
 def test_the_margin_admits_exactly_the_edge_targets(w_btc, w_eth):
     P.check_targets(w_btc, w_eth, min_cash=MIN_CASH, max_coin=MAX_COIN, headroom=H.HEADROOM)
@@ -210,8 +257,10 @@ def test_an_all_cash_wallet_never_trades_and_never_pays(engine):
     params = {"w_btc": 0.0, "w_eth": 0.0, "band": 0.0, "every": 1, **H.limit_params(), "headroom": H.HEADROOM}
     for name in ("crash80", "ruin", "gaps"):
         panel = S.panel(name, seed=7)
-        res = P.rebalance(params, panel, H.costs_at(50)) if engine == "portfolio" else NP.run(
-            P.rebalance, params, panel, H.costs_at(50)
+        res = (
+            P.rebalance(params, panel, H.costs_at(50))
+            if engine == "portfolio"
+            else NP.run(P.rebalance, params, panel, H.costs_at(50))
         )
         assert res.attrs["n_trades"] == 0 and len(res.attrs["fills"]) == 0
         assert (res[COLS].to_numpy() == 0.0).all()
@@ -236,11 +285,11 @@ def test_a_steady_customer_on_portfolio_py(case, wallet, prm):
     runs = {}
     for stress in (1.0, 2.0):
         costs = H.costs_at(wallet, stress)
-        cut, res = H.run_checked(P.rebalance, params, panel, costs)  # a refusal is checked against the book
+        cut, res = RUN_CHECKED(P.rebalance, params, panel, costs)  # a refusal is checked against the book
         check_book(cut, params, res, costs)
         check_limits(res)
         runs[stress] = (cut, res)
-    (cut1, r1), (cut2, r2) = runs[1.0], runs[2.0]
+    (_, r1), (_, r2) = runs[1.0], runs[2.0]
     n = min(len(r1), len(r2))
     o1, o2 = r1.attrs["orders"], r2.attrs["orders"]
     np.testing.assert_array_equal(o1[o1 < n - 1], o2[o2 < n - 1])
@@ -258,7 +307,7 @@ def test_no_look_ahead_on_portfolio_py(case, cut, prm):
     params = SD.rebalance_params(prm, LIM)
     costs = H.costs_at(5_000)
     a = P.rebalance(params, panel, costs)
-    b = P.rebalance(params, H.tamper_from(panel, cut, seed), costs)
+    b = P.rebalance(params, TAMPER_FROM(panel, cut, seed), costs)
     np.testing.assert_array_equal(a[COLS].to_numpy()[:cut], b[COLS].to_numpy()[:cut])
     oa, ob = a.attrs["orders"], b.attrs["orders"]
     np.testing.assert_array_equal(oa[oa < cut], ob[ob < cut])
@@ -269,8 +318,8 @@ def test_no_look_ahead_on_portfolio_py(case, cut, prm):
 
 @SLOW
 @given(case=S.scenario_cases(), wallet=WALLET, stress=STRESS, prm=steady_settings())
-@example(case=("discrete", 1), wallet=5_000, stress=1.0, prm=ONE_COIN)
-@example(case=("flat200", 2), wallet=50_000, stress=2.0, prm=ONE_COIN)
+@example(case=("discrete", 1), wallet=5_000, stress=1.0, prm={**ONE_COIN, "band_rel": 0.02})
+@example(case=("flat200", 2), wallet=50_000, stress=2.0, prm={**ONE_COIN, "band_rel": 0.02, "every": 7})
 @example(case=("crash80", 3), wallet=50, stress=2.0, prm=ONE_COIN)
 @example(case=("whipsaw", 4), wallet=500, stress=1.0, prm=BOTH_EDGES)
 @example(case=("scaled_up", 5), wallet=1_000_000, stress=1.0, prm=EDGE)
@@ -279,22 +328,26 @@ def test_a_steady_customer_on_nautilus(case, wallet, stress, prm):
     """nautilus_portfolio.run(portfolio.rebalance) equals portfolio.rebalance (documented differences aside), keeps
     the limits the same way, and refuses a fill it cannot pay on the same bar with the same message."""
     name, seed = case
-    assume(not scaled_out_of_tol(name, wallet))
+    assume(not band0_on_exact_prices(name, prm))
     panel = S.panel(name, seed=seed)
     params = SD.rebalance_params(prm, LIM)
     costs = H.costs_at(wallet, stress)
     try:
         ref = P.rebalance(params, panel, costs)
     except ValueError as exc:
-        match = H.REFUSAL.fullmatch(str(exc))
+        match = REFUSAL.fullmatch(str(exc))
         assert match is not None, exc
         with pytest.raises(ValueError) as nt_exc:
             NP.run(P.rebalance, params, panel, costs)
-        nt_match = H.REFUSAL.fullmatch(str(nt_exc.value))
-        assert nt_match is not None and nt_match[1] == match[1], (str(exc), str(nt_exc.value))
+        nt_match = REFUSAL.fullmatch(str(nt_exc.value))
+        assert nt_match is not None, nt_exc.value
+        if nt_match[1] != match[1]:  # only after a leg Nautilus never sends (portfolio.py paid its gas)
+            cut, before = RUN_CHECKED(P.rebalance, params, panel, costs)
+            ro = round_off_bars(before)
+            assert ro and pd.Timestamp(nt_match[1]) > cut.index[ro[0]], (str(exc), str(nt_exc.value))
         return
     nt = NP.run(P.rebalance, params, panel, costs)
-    check_parity(ref, nt)
+    check_parity(ref, nt, fixed_point_bound(panel, ref, wallet))
     check_limits(nt)
 
 
@@ -313,8 +366,10 @@ def test_six_years_of_hourly_bars_on_both_engines():
 def test_the_same_inputs_give_the_same_bytes(engine):
     panel = S.panel("whipsaw", seed=11)
     params = SD.rebalance_params(BOTH_EDGES, LIM)
-    run = (lambda: P.rebalance(params, panel, H.costs_at(500))) if engine == "portfolio" else (
-        lambda: NP.run(P.rebalance, params, panel, H.costs_at(500))
+    run = (
+        (lambda: P.rebalance(params, panel, H.costs_at(500)))
+        if engine == "portfolio"
+        else (lambda: NP.run(P.rebalance, params, panel, H.costs_at(500)))
     )
     a, b = run(), run()
     pd.testing.assert_frame_equal(a[COLS], b[COLS], check_exact=True)
@@ -328,7 +383,7 @@ def test_no_look_ahead_on_nautilus():
     costs = H.costs_at(5_000)
     for cut in (60, 100, 101, 150):
         a = NP.run(P.rebalance, params, panel, costs)
-        b = NP.run(P.rebalance, params, H.tamper_from(panel, cut, cut), costs)
+        b = NP.run(P.rebalance, params, TAMPER_FROM(panel, cut, cut), costs)
         np.testing.assert_array_equal(a[COLS].to_numpy()[:cut], b[COLS].to_numpy()[:cut])
 
 
@@ -355,20 +410,24 @@ def _lookback(n: int, draw: int) -> int:
 @example(case=("flash_crash", 2), wallet=500, stress=1.0, lookback=10, buffer=0.01, share=0.3, stop=0.4)
 def test_the_trend_rule_and_its_stop_on_both_engines(case, wallet, stress, lookback, buffer, share, stop):
     name, seed = case
-    assume(not scaled_out_of_tol(name, wallet))
     panel = S.panel(name, seed=seed)
     prm = {"lookback": _lookback(len(panel), lookback), "buffer": buffer, "crypto_share": share}
     if stop is not None:
         prm["stop"] = stop
     costs = H.costs_at(wallet, stress)
-    ref = T.trend_backtest(prm, panel, limits=LIM, costs=costs)
-    nt = NP.run(T.trend_backtest, prm, panel, limits=LIM, costs=costs)
+    pair = run_both(
+        lambda: T.trend_backtest(prm, panel, limits=LIM, costs=costs),
+        lambda: NP.run(T.trend_backtest, prm, panel, limits=LIM, costs=costs),
+    )
+    if pair is None:
+        return
+    ref, nt = pair
     check_vector_book(panel, ref, costs)
     for res in (ref, nt):
         check_limits(res)
         tg = res.attrs["targets"]
         assert (tg.sum(axis=1) <= CRYPTO_CAP + P.LIMIT_TOL).all() and (tg <= COIN_CAP + P.LIMIT_TOL).all()
-    check_parity(ref, nt)
+    check_parity(ref, nt, fixed_point_bound(panel, ref, wallet))
     if stop is None:
         return
     events = ref.attrs["stop_events"].tolist()
@@ -395,24 +454,52 @@ def test_the_trend_rule_and_its_stop_on_both_engines(case, wallet, stress, lookb
     downside=st.booleans(),
     daily=st.booleans(),
 )
-@example(case=("flash_crash", 0), wallet=50, stress=2.0, lookback=10, target_vol=0.3, share=0.6, downside=True,
-         daily=True)
-@example(case=("ruin", 1), wallet=5_000, stress=1.0, lookback=14, target_vol=0.8, share=0.6, downside=False,
-         daily=False)
-def test_the_volatility_rules_on_both_engines(case, wallet, stress, lookback, target_vol, share, downside, daily):
+@example(
+    case=("flash_crash", 0),
+    wallet=50,
+    stress=2.0,
+    lookback=10,
+    target_vol=0.3,
+    share=0.6,
+    downside=True,
+    daily=True,
+)
+@example(
+    case=("ruin", 1),
+    wallet=5_000,
+    stress=1.0,
+    lookback=14,
+    target_vol=0.8,
+    share=0.6,
+    downside=False,
+    daily=False,
+)
+def test_the_volatility_rules_on_both_engines(
+    case, wallet, stress, lookback, target_vol, share, downside, daily
+):
     name, seed = case
-    assume(not scaled_out_of_tol(name, wallet))
     panel = S.panel(name, seed=seed)
     prm = {"lookback": _lookback(len(panel), lookback), "target_vol": target_vol, "crypto_share": share}
     rule = D.downvol_backtest if downside else V.vol_backtest
     costs = H.costs_at(wallet, stress)
     weekday = None if daily else T.WEEKDAY
-    ref = rule(prm, panel, limits=LIM, costs=costs, weekday=weekday)
+    try:
+        ref = rule(prm, panel, limits=LIM, costs=costs, weekday=weekday)
+    except ValueError as exc:
+        assert REFUSAL.fullmatch(str(exc)), exc  # documented: gas on a dwindled 50 USD wallet
+        path = (D.downvol_path if downside else V.vol_path)(
+            panel, prm["lookback"], target_vol, share, weekday=weekday
+        )
+        with pytest.raises(ValueError, match="it cannot pay them"):
+            NP.run(
+                T.run_states, panel, T.in_force(path.z, path.share), limits=LIM, costs=costs, states=path.z
+            )
+        return
     nt = NP.run(T.run_states, panel, ref.attrs["targets"], limits=LIM, costs=costs, states=ref.attrs["z"])
     check_vector_book(panel, ref, costs)
     check_limits(ref)
     check_limits(nt)
-    check_parity(ref, nt)
+    check_parity(ref, nt, fixed_point_bound(panel, ref, wallet))
 
 
 @SLOW
@@ -429,16 +516,20 @@ def test_the_volatility_rules_on_both_engines(case, wallet, stress, lookback, ta
 @example(case=("missing_close", 1), wallet=1_000_000, stress=1.0, w=0.15, s=0.3, f=0.5, lookback=7)
 def test_the_keep_risk_tool_on_both_engines(case, wallet, stress, w, s, f, lookback):
     name, seed = case
-    assume(not scaled_out_of_tol(name, wallet))
     panel = S.panel(name, seed=seed)
     prm = {"w": w, "s": s, "f": f, "lookback": lookback}
     costs = H.costs_at(wallet, stress)
-    ref = K.keep_risk(prm, panel, limits=LIM, costs=costs)
-    nt = NP.run(K.keep_risk, prm, panel, limits=LIM, costs=costs)
+    pair = run_both(
+        lambda: K.keep_risk(prm, panel, limits=LIM, costs=costs),
+        lambda: NP.run(K.keep_risk, prm, panel, limits=LIM, costs=costs),
+    )
+    if pair is None:
+        return
+    ref, nt = pair
     check_vector_book(panel, ref, costs)
     check_limits(ref)
     check_limits(nt)
-    check_parity(ref, nt)
+    check_parity(ref, nt, fixed_point_bound(panel, ref, wallet))
     if not round_off_bars(ref):
         assert list(nt.attrs["reasons"]) == list(ref.attrs["reasons"])
 
