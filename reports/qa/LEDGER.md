@@ -17,6 +17,7 @@ with the "Next round's picks" at the bottom and re-run every open finding in `re
   - Soak (300 examples per property, `--hypothesis-seed=20261207`, `-n 4`): 365 passed, 17 xfailed, in 163 s.
 - **Lint:** `ruff check tests/qa` is clean. Five files are not ruff-formatted (style only).
 - **After the round (owner's answers, 2026-12-07; [record](../director/2026-12-07-owner-answers-qa-round-1.md)):** Q1, Q3 and Q18 closed on `6f1aa8b`. Q6 decided (a buy spends dollars and never sells), its engine fix waiting for an OK on cost. Q13 left open for the owner. The Q1 and Q3 xfails became plain regression tests, so `tests/qa` has 381 tests: 366 pass and 15 are strict xfails. On `6f1aa8b` the full tier passed (3699 passed, 15 xfailed, 100% branch coverage, 2788 s at `-n 4`) and the deep profile too (3681 passed, 15 xfailed, 1097 s). The repro scripts in `reports/qa/repro/` are now ruff-clean (they were not in `109138d`), and all 20 still run.
+- **Doc findings closed (owner, 2026-12-07: "fix the four small doc findings now"):** Q4, Q5, Q11 and Q15 on `9df4e37`. Their xfails became plain regression tests, so `tests/qa` has 381 tests: 370 pass and 11 are strict xfails.
 
 ## Coverage map
 
