@@ -43,6 +43,8 @@ from lab.runner.reference import Costs
 from tests.qa import helpers as H
 from tests.qa import scenarios as S
 
+ROOT = __import__('pathlib').Path(__file__).resolve().parents[2]
+
 # resolve the lazy re-exports at import (importing tests/test_trend.py applies @given; never inside a test)
 vector_book, tamper_from, REFUSAL, ALL_COLUMNS = H.vector_book, H.tamper_from, H.REFUSAL, H.ALL_COLUMNS
 LIM = H.limit_params()  # Steady as read: min_cash 0.20, max_coin 0.60
@@ -420,3 +422,19 @@ def test_a_gap_through_several_lines_is_one_order_of_their_pieces():
     assert big["due"] == pytest.approx(math.fsum(lad["pieces"][: int(big["lines"])]), rel=1e-12)
     fills = res.attrs["fills"]
     assert len(fills[fills["bar"] == int(big["close"]) + 1]) <= 2  # one order: at most one leg per coin
+
+
+def test_the_app_docs_say_the_buy_the_dip_study_has_run():
+    """QA finding Q15 (round 1, fixed 2026-12-07): features.md's buy-the-dip row said the study was "not yet run" after
+    run 0 had run and passed its audit. The row now links run 0's results and audit."""
+    assert (ROOT / "research" / "buy-the-dip" / "RESULTS.md").exists()
+    assert (ROOT / "research" / "buy-the-dip" / "AUDIT.md").exists()
+    (row,) = [
+        line
+        for line in (ROOT / "docs" / "app" / "features.md").read_text().splitlines()
+        if line.startswith("| Buy-the-dip rule")
+    ]
+    assert "not yet run" not in row
+    assert "[RESULTS.md](../../research/buy-the-dip/RESULTS.md)" in row
+    assert "[AUDIT.md](../../research/buy-the-dip/AUDIT.md)" in row
+

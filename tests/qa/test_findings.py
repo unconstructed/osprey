@@ -9,7 +9,6 @@ Round 1: 2026-12-07, base commit 31ac579, seed 20261207. Ids, severities and own
 
 from __future__ import annotations
 
-import re
 import time
 import warnings
 from dataclasses import replace
@@ -20,11 +19,8 @@ import numpy as np
 import optuna
 import pandas as pd
 import pytest
-import yaml
 from mlflow.tracking import MlflowClient
 
-from lab.config import CONFIG_DIR
-from lab.costs.fees import fee_usd
 from lab.runner import dipbuy as DB
 from lab.runner import downvol as DV
 from lab.runner import holdmix as HM
@@ -108,30 +104,12 @@ def test_q2_band_0_rules_decide_on_nautilus_as_on_the_reference_at_exact_prices(
 # --- minor -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Q4: docs say slippage grows with trade size; the measured table falls"
-)
-def test_q4_measured_slippage_grows_with_trade_size_as_the_docs_say():
-    c = Costs.from_yaml()
-    xs = np.geomspace(1.0, 5e6, 2001)
-    s = np.array([c.slippage(x) for x in xs])
-    assert (np.diff(s) >= 0.0).all(), "slippage falls with size: " + str(c.slippage_bps)
-    minor = MOM.coin_costs().minor  # and so a bigger small-coin swap never costs fewer dollars
-    assert fee_usd(minor, 50_000.0) >= fee_usd(minor, 48_000.0)
+# Q4 (docs said slippage grows with trade size) was fixed on 2026-12-07; its test is now the plain regression test
+# tests/qa/test_qa_costs.py::test_the_docs_describe_the_measured_slippage_shape.
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Q5: the docs and holdmix disagree on whether a limit fix is a counted rebalance"
-)
-def test_q5_one_meaning_of_a_counted_rebalance():
-    features = (ROOT / "docs" / "app" / "features.md").read_text()
-    config = (ROOT / "config" / "risk_levels.yaml").read_text()
-    assert "they are not among" in config  # config: limit fixes are not among the cap's trades
-    assert "Counted; it restarts the wait" not in HM.__doc__  # holdmix: a limit order is "Counted"
-    # features.md: "At most 2 rebalances in any 30 days" (the rule) and "up to 7 rebalances in 30 days" (limit hits)
-    assert not (
-        "At most 2 rebalances in any 30 days" in features and "up to 7 rebalances in 30 days" in features
-    )
+# Q5 ("counted" meant two things) was fixed on 2026-12-07 in docs/app/features.md; its test is now the plain regression
+# test tests/qa/test_qa_holdmix.py::test_the_docs_give_one_meaning_to_a_rebalance_and_one_to_a_trade_back_to_the_mix.
 
 
 @pytest.mark.xfail(
@@ -298,15 +276,8 @@ def test_q10_slippage_beyond_the_measured_sizes_is_no_lower_than_at_any_smaller_
         assert c.slippage(x) >= max(c.slippage(y) for y in np.geomspace(1.0, largest, 401))
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Q11: AGENTS.md's quoted config/costs.yaml block lacks small_coin_cost_multiplier"
-)
-def test_q11_agents_md_quotes_every_key_of_config_costs_yaml():
-    m = re.search(r"```yaml\n(# config/costs\.yaml[^\n]*\n.*?)```", (ROOT / "AGENTS.md").read_text(), re.S)
-    quoted = yaml.safe_load(m.group(1))
-    actual = yaml.safe_load((Path(CONFIG_DIR) / "costs.yaml").read_text())
-    assert set(quoted) == set(actual)
-    assert all(quoted[k] == actual[k] for k in actual)
+# Q11 (AGENTS.md's quoted costs block lacked the small-coin multiplier) was fixed on 2026-12-07; its test is now the plain
+# regression test tests/qa/test_qa_costs.py::test_agents_md_quotes_every_key_of_config_costs_yaml_and_names_the_small_coin_multiplier.
 
 
 @pytest.mark.xfail(
@@ -378,17 +349,8 @@ def test_q14_no_ladder_order_pays_more_gas_than_it_buys():
     assert (sent >= 2 * costs.gas_usd_per_trade).all()
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Q15: docs/app/features.md says the buy-the-dip study is 'not yet run'"
-)
-def test_q15_the_app_docs_say_the_buy_the_dip_study_has_run():
-    assert (ROOT / "research" / "buy-the-dip" / "RESULTS.md").exists()
-    row = next(
-        line
-        for line in (ROOT / "docs" / "app" / "features.md").read_text().splitlines()
-        if line.startswith("| Buy-the-dip rule")
-    )
-    assert "not yet run" not in row
+# Q15 (features.md said the buy-the-dip study was not yet run) was fixed on 2026-12-07; its test is now the plain
+# regression test tests/qa/test_qa_dipbuy.py::test_the_app_docs_say_the_buy_the_dip_study_has_run.
 
 
 @pytest.mark.xfail(

@@ -1,7 +1,8 @@
 """The DEX cost model of ``config/costs.yaml`` as a NautilusTrader v2 fee model.
 
 Production trades are swaps on Base through the 0x aggregator. Each swap pays the pool fee, the aggregator fee,
-slippage that grows with the trade's size, and gas in USD (sponsored by us, so it is our cost). The rates and the
+slippage by the trade's size (from the measured table, which does not grow with size: highest near 1,000 USD,
+falling above it; AGENTS.md "Costs"), and gas in USD (sponsored by us, so it is our cost). The rates and the
 slippage table are :class:`lab.runner.reference.Costs`, so the reference runner and Nautilus charge the same.
 
 **Slippage is charged as a fee, not as a worse fill price.** ``config/costs.yaml`` gives slippage in bps of the

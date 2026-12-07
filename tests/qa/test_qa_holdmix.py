@@ -444,3 +444,29 @@ def test_the_app_docs_let_the_customer_save_every_cap_the_config_offers():
         for line in doc.read_text().splitlines():
             if "any cap up to 2" in line or "any cap up to Steady's limit of 2" in line:
                 assert "since 2026-11-26 also 4, 8 or no cap" in line, (doc.name, line[:120])
+
+
+def test_the_docs_give_one_meaning_to_a_rebalance_and_one_to_a_trade_back_to_the_mix():
+    """QA finding Q5 (round 1, fixed 2026-12-07): "counted" meant two things. features.md now defines a rebalance (band
+    and reset trades: the cap's word) and a trade back to the mix (every order after the first buy, limit fixes
+    included: the code's "counted orders"), and never calls limit fixes rebalances. The code's two counts are pinned
+    as the docs describe them, on QA's crash80 market at 78% crypto, a 50% band and a cap of 1."""
+    features = (ROOT / "docs" / "app" / "features.md").read_text()
+    flat = " ".join(features.split())
+    assert "#### Words used for the tool's trades" in features
+    assert "**A rebalance** (the cap's word): a trade back to the mix because a coin left its band, or a reset." in flat
+    assert "**A trade back to the mix** (every order after the first buy): rebalances plus limit fixes." in flat
+    assert "up to 7 rebalances in 30 days" not in flat
+    assert "they are not among" in (ROOT / "config" / "risk_levels.yaml").read_text()
+    assert "Counted; it restarts the wait" in hm.__doc__  # the code's word, as the docs quote it
+    panel = S.panel("crash80", seed=0)
+    p = dict(w_btc=0.39, w_eth=0.39, band=0.5, wait_days=hm.wait_days(1), headroom=0.02, reset_days=None,
+             **H.limit_params())
+    r = hm.hold_mix(p, panel, H.costs_at(50_000))
+    hm.check_path(r, wait=p["wait_days"])  # the cap of 1 holds for rebalances
+    m = hm.path_metrics(r, targets=(0.39, 0.39), band=0.5, wait=p["wait_days"], **H.limit_params())
+    reasons = list(r.attrs["reasons"])
+    assert m["rebalances"] == sum(x != "first" for x in reasons)  # every trade back to the mix
+    assert m["rebalances_limit"] == reasons.count("limit") > 0
+    assert m["max_in_30d"] > 1  # more than the cap in 30 days, all from limit fixes
+

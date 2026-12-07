@@ -151,7 +151,11 @@ Production trades happen on Base (cbBTC, ETH, USDC). Exchange candles are a prox
 
 Every backtest runs with the cost model on. A zero-cost backtest is not a result.
 
-Production trades are swaps on Base through the 0x aggregator. Costs per trade = pool fee + aggregator fee (if any) + slippage (grows with trade size) + gas (we sponsor it, so it's our cost). Implement these as Nautilus v2 fee and fill model subclasses in `lab/costs/`.
+Production trades are swaps on Base through the 0x aggregator. Costs per trade = pool fee + aggregator fee (if any) + slippage (measured by trade size) + gas (we sponsor it, so it's our cost). Implement these as Nautilus v2 fee and fill model subclasses in `lab/costs/`.
+
+**The measured slippage does not grow with trade size.** It is highest near 1,000 USD (54 bps) and falls above it, to 26 bps at 10,000 USD and 5 bps at 50,000 USD; between the measured sizes it is interpolated in log size, and above 50,000 USD it is held at 5 bps (never extended downward). So the cost rate of a bigger swap can be lower, and between 10,000 and 50,000 USD a small-coin swap can even cost fewer dollars than a slightly smaller one (125.15 USD at 50,000 against 125.26 USD at 48,000, gas included, `lab/runner/momentum.py`'s small-coin costs). A BTC or ETH swap never does at these sizes. One evening of quotes is thin evidence for the shape (QA finding Q4); re-measure before launch.
+
+**Small coins pay more.** Coins other than BTC and ETH (Bold's list) pay the pool fee and the slippage times `small_coin_cost_multiplier` (2.0, owner-approved 2026-11-25), before the stress multiplier; the aggregator fee and gas are unchanged (QA finding Q11).
 
 Measured values (owner-approved 2026-11-25; [reports/costs/2026-11-25.md](reports/costs/2026-11-25.md), one evening of read-only 0x quotes on Base). Re-measure before launch; the routing (0x, direct pools, or 0x without the bad "LunarBase" source) is still open, and the report gives the costs for each:
 
@@ -167,6 +171,7 @@ slippage_bps:              # by trade size in USD
   "50000": 5
 gas_usd_per_trade: 0.15    # sponsored by us; worst measured $0.12, plus margin
 stress_multiplier: 2.0     # every finalist is re-run with all costs doubled
+small_coin_cost_multiplier: 2.0  # owner-approved 2026-11-25: pool fee and slippage x2 for coins other than BTC and ETH (gas unchanged), before the stress multiplier
 ```
 
 ## Splits

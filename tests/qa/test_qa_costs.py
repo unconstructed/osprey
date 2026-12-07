@@ -11,7 +11,8 @@ between them, below 100 and above 50,000), at 1x and 2x costs, at every wallet s
   log10 size between points, flat below the smallest, flat above the largest because the last segment falls), is
   continuous at every point, and stays inside the measured values outside the table (never negative);
 - ``stressed(2.0)`` doubles every component, gas included, and keeps the wallet size;
-- ``config/costs.yaml`` as read equals AGENTS.md's quoted block (values; the missing key is finding Q3);
+- ``config/costs.yaml`` as read equals AGENTS.md's quoted block, every key (finding Q11, fixed 2026-12-07), and the
+  docs describe the measured slippage shape (finding Q4, fixed 2026-12-07);
 - one fill on the reference engine, one fill on Nautilus (``nautilus.run``) and the fee model called directly
   charge the same USD to 1e-9 of the leg, at every size;
 - the cost column a customer sees is the sum of that bar's legs' fees and gas (``portfolio`` and the multi-asset
@@ -168,6 +169,48 @@ def test_the_config_as_read_equals_agents_md_s_quoted_values():
     assert c.slippage_bps == tuple(TABLE)
     assert (c.pool_fee_bps, c.aggregator_fee_bps, c.gas_usd_per_trade) == (
         doc["pool_fee_bps"], doc["aggregator_fee_bps"], doc["gas_usd_per_trade"])
+
+
+def test_agents_md_quotes_every_key_of_config_costs_yaml_and_names_the_small_coin_multiplier():
+    """QA finding Q11 (round 1, fixed 2026-12-07): AGENTS.md's quoted block left out ``small_coin_cost_multiplier`` and
+    never said that small coins pay pool fee and slippage times it. Every key of the file is quoted with its value."""
+    doc = agents_md_costs_block()
+    assert set(doc) == set(RAW)
+    assert all(doc[k] == RAW[k] for k in RAW)
+    text = (ROOT / "AGENTS.md").read_text()
+    assert "**Small coins pay more.**" in text
+    assert f"`small_coin_cost_multiplier` ({RAW['small_coin_cost_multiplier']}" in text
+
+
+def test_the_docs_describe_the_measured_slippage_shape():
+    """QA finding Q4 (round 1, fixed 2026-12-07): AGENTS.md, HOWTO.md and the ``fees.py`` docstring said slippage grows
+    with trade size; the measured table does not. They now say so, and the dollar figures AGENTS.md quotes are the
+    small-coin and BTC/ETH costs of the file as read (a docs check: it fails when the file and the docs part)."""
+    import lab.costs.fees as fees_module
+
+    sizes = [s for s, _ in TABLE]
+    bps = [b for _, b in TABLE]
+    grows = all(b2 >= b1 for b1, b2 in zip(bps, bps[1:], strict=False))
+    for doc, text in (
+        ("AGENTS.md", (ROOT / "AGENTS.md").read_text()),
+        ("HOWTO.md", (ROOT / "HOWTO.md").read_text()),
+        ("fees.py", fees_module.__doc__),
+        *((f"docs/app/{d.name}", d.read_text()) for d in sorted((ROOT / "docs" / "app").glob("*.md"))),
+    ):
+        flat = " ".join(text.split())
+        if not grows:
+            assert not re.search(r"grows with (the )?(trade'?s? )?size", flat), doc
+    if grows:
+        return
+    agents = " ".join((ROOT / "AGENTS.md").read_text().split())
+    assert "**The measured slippage does not grow with trade size.**" in agents
+    peak = sizes[bps.index(max(bps))]
+    assert f"highest near {peak:,.0f} USD ({max(bps):g} bps)" in agents
+    minor, major = M.coin_costs().minor, Costs.from_yaml()
+    big, small = 50_000.0, 48_000.0
+    assert fee_usd(minor, big) < fee_usd(minor, small)  # the property the docs state, on the file as read
+    assert f"({fee_usd(minor, big):,.2f} USD at {big:,.0f} against {fee_usd(minor, small):,.2f} USD at {small:,.0f}" in agents
+    assert fee_usd(major, big) >= fee_usd(major, small)  # "A BTC or ETH swap never does at these sizes"
 
 
 # ------------------------------------------------------------------ one fill: reference, Nautilus, fee model

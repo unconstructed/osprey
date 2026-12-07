@@ -321,7 +321,7 @@ Every result that counts comes from NautilusTrader. The reference backtester (`l
 
 **Every backtest runs with the cost model on. A zero-cost backtest is not a result.**
 
-Production trades are swaps on Base through the 0x aggregator. Cost per trade = pool fee + aggregator fee (if any) + slippage (grows with trade size) + gas (we sponsor it, so it's our cost). `config/costs.yaml` starts with pessimistic placeholders. `data-engineer` replaces them with measured values by sampling 0x price quotes on Base at several trade sizes. Changing `config/costs.yaml` needs the owner's approval.
+Production trades are swaps on Base through the 0x aggregator. Cost per trade = pool fee + aggregator fee (if any) + slippage (measured by trade size; it does not grow with size: AGENTS.md "Costs") + gas (we sponsor it, so it's our cost). `config/costs.yaml` held pessimistic placeholders until 2026-11-25; it now holds the values `data-engineer` measured by sampling 0x price quotes on Base at several trade sizes (owner-approved 2026-11-25). Changing `config/costs.yaml` needs the owner's approval.
 
 ### Tests that gate milestone 2
 
