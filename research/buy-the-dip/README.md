@@ -32,6 +32,10 @@ claims no edge.
   their own cost stayed in cash in 208 runs (33 USD in all). The Steady limit fix still sells crypto when a rise
   pushes the wallet past the limits (a median 14-18 times in two years at the default). 90,628 runs, none failed, on
   commit `c7cd497`. SCOUTING. Validate-window looks used: 0.
+- Owner's answers, 2026-12-08 ([record](../../reports/director/2026-12-08-owner-answers-buy-the-dip-run1.md)):
+  run 1 is the reported result, with no third run; `risk-officer` reviews whether the template belongs at Steady
+  (its bad case is about twice Steady's budget); the app gets a minimum buy size, its value to be proposed by
+  `risk-officer` (QA finding Q14).
 - R3 (2026-12-07): QA finding Q6 showed that a ladder buy, a target-weight order filled at the next open, could
   sell a coin or spend more than its piece. The owner decided
   that a buy spends dollars and never sells, and approved the engine change and a rerun the same day
