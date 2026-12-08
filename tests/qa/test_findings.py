@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import time
 import warnings
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -112,50 +111,9 @@ def test_q2_band_0_rules_decide_on_nautilus_as_on_the_reference_at_exact_prices(
 # test tests/qa/test_qa_holdmix.py::test_the_docs_give_one_meaning_to_a_rebalance_and_one_to_a_trade_back_to_the_mix.
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Q6: a buy-the-dip ladder buy is a target-weight order: it can sell a coin and overspend its piece",
-)
-def test_q6_a_ladder_buy_only_buys_and_uses_its_piece_of_cash():
-    idx = pd.date_range("2020-01-01", periods=5, freq="D", tz="UTC", name="ts")
-
-    def bars(closes, opens):
-        c, o = np.asarray(closes, float), np.asarray(opens, float)
-        return pd.DataFrame(
-            {
-                "open": o,
-                "high": np.maximum(o, c) * 1.005,
-                "low": np.minimum(o, c) * 0.995,
-                "close": c,
-                "volume": np.full(5, 1000.0),
-            },
-            index=idx,
-        )
-
-    for btc3, eth3 in ((110.5, 59.5), (59.5, 59.5)):
-        panel = PF.make_panel(
-            {
-                "BTC": bars([100, 100, 85, btc3, btc3], [100, 100, 100, btc3, btc3]),
-                "ETH": bars([100, 100, 85, eth3, eth3], [100, 100, 100, eth3, eth3]),
-            },
-            snapshot_id="q",
-        )
-        p = {
-            "kind": "dip",
-            "Y": 0.10,
-            "Z": 0.10,
-            "X": 0.10,
-            "M": 1.0,
-            "s0": 0.3,
-            "f": 0.5,
-            "min_cash": 0.20,
-            "max_coin": 0.60,
-        }
-        res = DB.dip_buy(p, panel, replace(Costs.zero(), capital_usd=5000.0), DB.dip_signal(panel, 0.5))
-        row = res.attrs["buys"].iloc[0]
-        legs = res.attrs["fills"][res.attrs["fills"]["bar"] == int(row["close"]) + 1]
-        assert set(legs["side"]) == {"buy"}, "the ladder never sells (PLAN.md sections 5 and 15)"
-        assert legs["usd"].sum() == pytest.approx(row["sent"], rel=1e-9), "buy X% of my cash: the piece"
+# Q6 (a ladder buy was a target-weight order that could sell a coin) was fixed in code on 2026-12-07 by buy-the-dip's
+# amendment R3 (dollar buys; run 1 pending); its test is now the plain regression test
+# tests/qa/test_qa_dipbuy.py::test_q6_a_ladder_buy_only_buys_and_uses_its_piece_of_cash.
 
 
 def _ruin_coin(closes, qv=1e6):
@@ -341,12 +299,15 @@ def test_q13_behind_a_brake_an_all_usdc_customer_s_buy_back_buys_crypto_back():
     reason="Q14: a capped dip-ladder buy of a few cents is still sent and pays more gas than it buys",
 )
 def test_q14_no_ladder_order_pays_more_gas_than_it_buys():
+    """Since amendment R3 (2026-12-07) a dollar leg whose cost reaches its size is not sent, so the first form of
+    this test (every order sent at least 2 x gas) passes; a leg a little larger is still sent and buys less coin than
+    the gas it pays, which is the finding (the owner decides Q14)."""
     panel = S.panel("whipsaw", 0)
     costs = H.costs_at(5000)
     p = {"kind": "dip", "Y": 0.10, "Z": 0.001, "X": 0.25, "M": 1.0, "s0": 0.0, "f": 0.5, **H.limit_params()}
-    b = DB.dip_buy(p, panel, costs, DB.dip_signal(panel, 0.5)).attrs["buys"]
-    sent = b.loc[b["sent"] > 0, "sent"]
-    assert (sent >= 2 * costs.gas_usd_per_trade).all()
+    fills = DB.dip_buy(p, panel, costs, DB.dip_signal(panel, 0.5)).attrs["fills"]
+    bought = fills["usd"] - fills["cost"]  # the coin each leg adds, in USD at the open
+    assert (bought >= costs.gas_usd_per_trade).all()
 
 
 # Q15 (features.md said the buy-the-dip study was not yet run) was fixed on 2026-12-07; its test is now the plain

@@ -22,6 +22,7 @@ from hypothesis import strategies as st
 from test_portfolio import random_panel, tamper_from
 
 from lab.runner import dipbuy as DB
+from lab.runner import dollars as DL
 from lab.runner import portfolio as pf
 from lab.runner import protect as P
 from lab.runner.reference import Costs
@@ -135,10 +136,13 @@ def events_of(i_close, high, setting) -> dict:
 
 
 def one_pass(panel: pd.DataFrame, signal: pd.DataFrame | None, p: dict, costs: Costs) -> dict:
-    """An independent engine: coin units and USDC cash, every order decided here from sections 4-6 (the ladder, the
-    twins' schedules, the caps, the limit fix, one order per close, the last close never filled), each fill at the
-    next open with its legs' costs (usd * rate(usd) + gas). Returns ret, the weights, the orders with their reasons and
-    targets, the events and the amounts sent, capped, blocked and not filled."""
+    """An independent engine: coin units and USDC cash, every order decided here from sections 4-6 and amendment R3
+    (the ladder, the twins' schedules, the caps, the limit fix, one order per close, the last close never filled).
+    A buy spends dollars at the next open: each coin's leg (the first buy's s0 f D or s0 (1 - f) D at close 0 plus
+    its share of the piece) leaves the cash and adds (usd - cost) / open units, never selling; a leg whose cost
+    (usd * rate(usd) + gas) reaches its size is not sent. A limit fix re-cuts the wallet to its targets after its legs'
+    costs. Returns ret, the weights, the orders with their reasons, targets and legs' USD, the events and the amounts
+    sent, capped, blocked, not filled and kept."""
     n = len(panel)
     o = [panel[(a, "open")].to_numpy(dtype=float) for a in pf.ASSETS]
     c = [panel[(a, "close")].to_numpy(dtype=float) for a in pf.ASSETS]
@@ -169,6 +173,8 @@ def one_pass(panel: pd.DataFrame, signal: pd.DataFrame | None, p: dict, costs: C
         "capped": 0.0,
         "blocked": 0.0,
         "unfilled": 0.0,
+        "kept": 0.0,
+        "usd": [],
     }
     out.update(triggers=[], crossings=[], rearms=[], bases=[])
     lad, armed, pending = None, True, None
@@ -176,16 +182,23 @@ def one_pass(panel: pd.DataFrame, signal: pd.DataFrame | None, p: dict, costs: C
         w = [0.0, 0.0]
         if t > 0:
             before = value
-            if pending is not None:
+            if pending is not None and pending[0] == "dollar":
+                for a in range(2):
+                    usd = pending[1][a]
+                    if usd > 0.0:
+                        cash -= usd
+                        units[a] += (usd - usd * costs.rate(usd) - costs.gas_usd_per_trade) / o[a][t]
+            elif pending is not None:
+                vec = pending[1]
                 vo = cash + units[0] * o[0][t] + units[1] * o[1][t]
                 paid = 0.0
                 for a in range(2):
-                    usd = abs(pending[a] * vo - units[a] * o[a][t])
+                    usd = abs(vec[a] * vo - units[a] * o[a][t])
                     if usd > 0.0:
                         paid += usd * costs.rate(usd) + costs.gas_usd_per_trade
                 left = vo - paid
-                units = [pending[a] * left / o[a][t] for a in range(2)]
-                cash = (1.0 - pending[0] - pending[1]) * left
+                units = [vec[a] * left / o[a][t] for a in range(2)]
+                cash = (1.0 - vec[0] - vec[1]) * left
             value = cash + units[0] * c[0][t] + units[1] * c[1][t]
             ret[t] = value / before - 1.0
             w = [units[a] * c[a][t] / value for a in range(2)]
@@ -223,37 +236,52 @@ def one_pass(panel: pd.DataFrame, signal: pd.DataFrame | None, p: dict, costs: C
             out["unfilled"] += due
             continue
         reason = target = None
+        opening = t == 0 and s0 > 0
         breach = t > 0 and (w[0] + w[1] > 1.0 - mn + 1e-9 or w[0] > mc + 1e-9 or w[1] > mc + 1e-9)
         if breach:
             lam = min(
                 [1.0] + [(mc - h) / w[a] for a in range(2) if w[a] > 0] + [(1.0 - mn - h) / (w[0] + w[1])]
             )
-            target, reason = (lam * w[0], lam * w[1]), "limit"
+            target, reason = ("target", (lam * w[0], lam * w[1])), "limit"
+            nominal = target[1]
             out["blocked"] += due
-        elif due > 0.0:
-            want = due / value
-            rooms = [want, 1.0 - mn - h - (base[0] + base[1])]
-            rooms += [(mc - h - base[a]) / share for a, share in enumerate((f, 1.0 - f)) if share > 0.0]
-            a_ = min(rooms)
-            if a_ < want and a_ <= 1e-9:
-                out["capped"] += due
-                if t == 0 and s0 > 0:
-                    target, reason = first, "first"
-            else:
-                target = (base[0] + f * a_, base[1] + (1.0 - f) * a_)
-                reason = "first+buy" if t == 0 and s0 > 0 else "buy"
-                out["sent"] += a_ * value
-                out["capped"] += due - a_ * value
-        elif t == 0 and s0 > 0:
-            target, reason = first, "first"
+        elif due > 0.0 or opening:
+            piece = a_ = 0.0
+            if due > 0.0:
+                want = due / value
+                rooms = [want, 1.0 - mn - h - (base[0] + base[1])]
+                rooms += [(mc - h - base[a]) / share for a, share in enumerate((f, 1.0 - f)) if share > 0.0]
+                a_ = min(rooms)
+                if a_ < want and a_ <= 1e-9:
+                    a_ = 0.0
+                    out["capped"] += due
+                else:
+                    piece = due if a_ == want else a_ * value
+                    out["capped"] += due - piece
+            share = (f, 1.0 - f)
+            legs = [(first[a] * value if opening else 0.0) + share[a] * piece for a in range(2)]
+            ok = [u > 0.0 and u * costs.rate(u) + costs.gas_usd_per_trade < u for u in legs]
+            out["sent"] += sum(share[a] * piece for a in range(2) if ok[a])
+            out["kept"] += sum(share[a] * piece for a in range(2) if not ok[a])
+            if (piece > 0.0 or opening) and any(ok):
+                target = ("dollar", tuple(legs[a] if ok[a] else 0.0 for a in range(2)))
+                nominal = (base[0] + f * a_, base[1] + (1.0 - f) * a_)
+                reason = ("first+buy" if piece > 0.0 else "first") if opening else "buy"
         if target is not None:
             pending = target
             out["orders"].append(t)
             out["reasons"].append(reason)
-            out["targets"].append(target)
+            out["targets"].append(nominal)
+            out["usd"].append(target[1] if target[0] == "dollar" else (math.nan, math.nan))
     out["crossings"].sort(key=lambda e: (e[0], e[2], e[1]))
     out.update(ret=ret, weights=weights, value=value)
     return out
+
+
+def check_money(res, panel, costs) -> None:
+    """The book of coin units and cash (``dollars.check_book``) and R3's checks of every dollar order."""
+    DL.check_book(res, panel, costs)
+    DL.check_dollars(res, panel, costs)
 
 
 def same_as_one_pass(res, panel, p, costs, signal=None) -> dict:
@@ -267,8 +295,11 @@ def same_as_one_pass(res, panel, p, costs, signal=None) -> dict:
     )
     np.testing.assert_allclose(res["ret"].to_numpy(), want["ret"], rtol=0, atol=1e-12)
     np.testing.assert_allclose(res[list(pf.WEIGHT_COLUMNS)].to_numpy(), want["weights"], rtol=0, atol=1e-12)
+    np.testing.assert_allclose(
+        res.attrs["order_usd"].reshape(-1, 2), np.reshape(want["usd"], (-1, 2)), rtol=1e-12, atol=0
+    )
     b = res.attrs["buys"]
-    for key in ("sent", "capped", "blocked", "unfilled"):
+    for key in ("sent", "capped", "blocked", "unfilled", "kept"):
         assert math.fsum(b[key]) == pytest.approx(want[key], rel=1e-9, abs=1e-9), key
     if p["kind"] == "dip":
         ev = DB.run_events(res)
@@ -710,7 +741,7 @@ def test_a_twin_behind_a_brake_skips_the_pieces_due_while_stopped():
     sent = [t for t, r in zip(res.attrs["orders"], res.attrs["reasons"], strict=True) if r == "buy"]
     assert all(t in asked for t in sent) and not any(stop[0] <= t <= back[0] for t in sent)
     DB.check_values(res)
-    P.check_book(res, panel, COSTS)
+    check_money(res, panel, COSTS)
 
 
 def test_a_cap_leaving_only_round_off_sends_nothing():
@@ -844,18 +875,29 @@ def test_a_dip_run_with_no_order_has_twins_equal_to_hold_bit_for_bit():
     f=st.sampled_from([0.5, 0.75]),
     costs=st.sampled_from([ZERO, COSTS, HEAVY]),
 )
-def test_hold_without_a_breach_is_portfolio_rebalance_with_band_1_bit_for_bit(seed, f, costs):
+def test_hold_without_a_breach_is_one_dollar_order_of_s0_d_at_close_0_bit_for_bit(seed, f, costs):
+    """R3: hold's first buy spends s0 f D on BTC and s0 (1 - f) D on ETH at the open of row 1 (before R3 it was
+    ``portfolio.rebalance`` with band 1.0, a target order); after it the wallet only drifts, as rebalance's does."""
     panel = random_panel(200, seed, (0.01, 0.01), (0.0, 0.0))
     hold = run(panel, params("hold", s0=0.3, f=f), costs)
     assert set(hold.attrs["reasons"]) == {"first"}  # no breach on these quiet panels
-    ref = pf.rebalance(
-        {"w_btc": 0.3 * f, "w_eth": 0.3 * (1.0 - f), "band": 1.0, "every": 1, **LIM, "headroom": 0.02},
-        panel,
-        costs,
-    )
+
+    def decide(t, w, v):
+        return DL.Dollars(usd=(0.3 * f * v, 0.3 * (1.0 - f) * v), targets=(0.3 * f, 0.3 * (1.0 - f))) if t == 0 else None
+
+    ref = DL.simulate(panel, costs, decide)
     for col in ref.columns:
         assert hold[col].to_numpy().tobytes() == ref[col].to_numpy().tobytes(), col
     assert hold.attrs["orders"].tolist() == ref.attrs["orders"].tolist() == [0]
+    assert hold.attrs["order_kinds"].tolist() == ["dollar"]
+    # each coin then holds (usd - cost) / open units bought at row 1's open, and only drifts (no other order)
+    v = P.wallet_values(hold["ret"].to_numpy(), D)
+    w = hold[list(pf.WEIGHT_COLUMNS)].to_numpy()
+    for a, (asset, share) in enumerate(zip(pf.ASSETS, (0.3 * f, 0.3 * (1.0 - f)), strict=True)):
+        usd = share * D
+        units = (usd - usd * costs.rate(usd) - costs.gas_usd_per_trade) / panel[(asset, "open")].iloc[1]
+        held = w[1:, a] * v[1:] / panel[(asset, "close")].to_numpy()[1:]
+        np.testing.assert_allclose(held, units, rtol=1e-12, atol=0)
 
 
 @given(seed=st.integers(0, 2**32 - 1), s0=st.sampled_from([0.0, 0.3]), f=st.sampled_from([0.5, 0.75]))
@@ -870,9 +912,13 @@ def test_a_dip_run_that_never_triggers_is_hold_bit_for_bit(seed, s0, f):
 
 
 @given(seed=st.integers(0, 2**32 - 1), setting=st.sampled_from(DB.SETTINGS), s0=st.sampled_from([0.0, 0.3]))
+@example(seed=27170, setting=DB.Setting(0.1, 0.05, 0.1, 0.25), s0=0.0)  # a limit fix at 246 (1x) or 247 (2x, 500 USD)
+@example(seed=5, setting=DB.Setting(0.1, 0.05, 0.1, 0.25), s0=0.0)  # quiet: 10 orders, equal in every run
 def test_when_the_ladder_buys_does_not_depend_on_costs_or_the_wallet_size(seed, setting, s0):
-    """The triggers, crossings and re-arms (events_hash) are equal at zero cost, 1x, 2x and five wallet sizes; with
-    a ladder that never nears a limit (M 0.25 from an all-USDC start) the orders and reasons are equal too."""
+    """The triggers, crossings and re-arms (events_hash) are equal at zero cost, 1x, 2x and five wallet sizes. Where
+    no run caps a buy or fixes a limit (M 0.25 from an all-USDC start), the orders and reasons are equal too. Under R3
+    the costs come out of the coin bought, so the weights, and with them a cap or a limit fix, can move with the costs
+    and the wallet (#91; before R3 every order re-cut to targets that did not depend on them)."""
     panel = random_panel(400, seed, (0.05, 0.06))
     sig = DB.dip_signal(panel, 0.5)
     p = params(setting=setting, s0=s0)
@@ -886,7 +932,11 @@ def test_when_the_ladder_buys_does_not_depend_on_costs_or_the_wallet_size(seed, 
         )
     ]
     assert len({DB.events_hash(r) for r in runs}) == 1
-    if s0 == 0.0 and setting.M == 0.25:
+    quiet = all(
+        "limit" not in list(r.attrs["reasons"]) and not (r.attrs["buys"]["capped"].to_numpy() > 0.0).any()
+        for r in runs
+    )
+    if s0 == 0.0 and setting.M == 0.25 and quiet:
         assert len({DB.orders_hash(r) for r in runs}) == 1
 
 
@@ -949,7 +999,7 @@ def test_every_run_equals_an_independent_one_pass_engine_and_its_book(
     same_as_one_pass(res, panel, p, costs, sig)
     DB.check_values(res)
     DB.check_order_targets(res, LIM)
-    P.check_book(res, panel, costs)
+    check_money(res, panel, costs)
     if kind == "dip":
         DB.check_events(res, sig)
         assert DB.run_events(res) == events_of(sig["I"].to_numpy(), sig["H"].to_numpy(), setting)
@@ -1075,7 +1125,7 @@ def test_behind_a_brake_the_ladder_is_not_asked_while_stopped_and_starts_armed_a
     reasons = list(res.attrs["reasons"])
     assert reasons[:7] == ["first", "buy", "buy", "buy", "buy", "stop", "buyback"] and reasons[7] == "buy"
     DB.check_values(res)
-    P.check_book(res, panel, COSTS)
+    check_money(res, panel, COSTS)
     assert res.attrs["bought_back"].tolist() == [41]
 
 
@@ -1572,3 +1622,173 @@ def test_the_setting_table_by_hand():
     none["knife_worst"] = math.nan
     (row,) = DB.setting_table(none)
     assert row["G_med"] is None and row["knife_worst"] is None
+
+
+# ------------------------------------------------------------------------------------------------ dollar buys (R3)
+
+
+def _q6_panel(btc3: float, eth3: float) -> pd.DataFrame:
+    """QA's Q6 path: both coins at 100, a fall to 85 at close 2 (the trigger), then a gap to ``btc3`` / ``eth3`` at
+    row 3's open, where the order fills."""
+    idx = days(5)
+    return pf.make_panel(
+        {
+            "BTC": bars_on(idx, [100.0, 100.0, 85.0, btc3, btc3], [100.0, 100.0, 100.0, btc3, btc3]),
+            "ETH": bars_on(idx, [100.0, 100.0, 85.0, eth3, eth3], [100.0, 100.0, 100.0, eth3, eth3]),
+        },
+        snapshot_id="hand",
+    )
+
+
+@pytest.mark.parametrize("btc3, eth3", [(110.5, 59.5), (59.5, 59.5), (140.0, 140.0)])
+@pytest.mark.parametrize("costs", [ZERO, COSTS, COSTS_2X])
+def test_q6_a_ladder_buy_spends_its_piece_at_the_next_open_and_never_sells(btc3, eth3, costs):
+    """Q6 by hand: s0 0.30 at f 0.5, the trigger at close 2 crosses line 1 (X B, B the USDC after the first buy).
+    Whatever the gap at row 3's open (up for BTC and down for ETH, both down, both up) the order spends exactly the
+    piece: f X B of BTC and (1 - f) X B of ETH, each coin gaining (usd - cost) / open units and the USDC falling by
+    the piece; no coin is sold (before R3 the target-weight order sold BTC on the first path)."""
+    panel = _q6_panel(btc3, eth3)
+    p = params(setting=(0.10, 0.10, 0.10, 1.0), s0=0.3, f=0.5)
+    res = run(panel, p, costs)
+    assert res.attrs["orders"].tolist()[:2] == [0, 2] and list(res.attrs["reasons"])[:2] == ["first", "buy"]
+    assert set(res.attrs["order_kinds"]) == {"dollar"}  # a fall to 59.5 crosses more lines at close 3
+    v = P.wallet_values(res["ret"].to_numpy(), D)
+    w = res[list(pf.WEIGHT_COLUMNS)].to_numpy()
+    base = v[2] * (1.0 - w[2].sum())
+    assert res.attrs["ladders"][0]["base"] == base
+    piece = 0.1 * base
+    row = buys(res)[0]
+    assert row["close"] == 2 and row["sent"] == math.fsum([0.5 * piece, 0.5 * piece]) and row["kept"] == 0.0
+    assert res.attrs["order_usd"][1].tolist() == [0.5 * piece, 0.5 * piece]
+    legs = res.attrs["fills"][res.attrs["fills"]["bar"] == 3]
+    assert legs["side"].tolist() == ["buy", "buy"] and legs["usd"].tolist() == [0.5 * piece, 0.5 * piece]
+    units_before = [w[2, a] * v[2] / 85.0 for a in range(2)]
+    for a, price in enumerate((btc3, eth3)):
+        cost = 0.5 * piece * costs.rate(0.5 * piece) + costs.gas_usd_per_trade
+        assert legs["cost"].iloc[a] == cost
+        held = w[3, a] * v[3] / price
+        assert held == pytest.approx(units_before[a] + (0.5 * piece - cost) / price, rel=1e-13)
+        assert held > units_before[a]
+    cash = (1.0 - res["position"].to_numpy()) * v
+    assert cash[2] - cash[3] == pytest.approx(piece, rel=1e-12)
+    check_money(res, panel, costs)
+
+
+def test_the_first_buy_and_a_piece_at_close_0_are_one_dollar_order_by_hand():
+    """B = (1 - s0) D at close 0; the order spends s0 f D + f X B of BTC and s0 (1 - f) D + (1 - f) X B of ETH."""
+    n = 6
+    sig = hand_signal(days(n), [1.0] * n, [1.2] * n)
+    res = run(flat(n), params(s0=0.30, f=0.75, setting=(0.10, 0.10, 0.10, 0.25)), COSTS, signal=sig)
+    assert res.attrs["orders"].tolist() == [0] and list(res.attrs["reasons"]) == ["first+buy"]
+    base = res.attrs["ladders"][0]["base"]
+    piece = 0.1 * base
+    want = [(0.3 * 0.75) * D + 0.75 * piece, (0.3 * (1.0 - 0.75)) * D + 0.25 * piece]
+    assert res.attrs["order_usd"][0].tolist() == want
+    assert buys(res)[0]["sent"] == math.fsum([0.75 * piece, 0.25 * piece]) and buys(res)[0]["kept"] == 0.0
+    f = res.attrs["fills"]
+    assert f["bar"].tolist() == [1, 1] and f["usd"].tolist() == want and set(f["side"]) == {"buy"}
+    a = 0.1 * base / D
+    np.testing.assert_array_equal(res.attrs["order_targets"], [[0.3 * 0.75 + 0.75 * a, 0.3 * 0.25 + 0.25 * a]])
+    check_money(res, flat(n), COSTS)
+
+
+GAS_ONLY = Costs(pool_fee_bps=0.0, aggregator_fee_bps=0.0, slippage_bps=((1.0, 0.0),), gas_usd_per_trade=0.25,
+                 capital_usd=5000.0)
+
+
+def test_a_leg_whose_cost_is_its_size_is_kept_in_usdc_and_one_ulp_more_is_sent():
+    """GAS_ONLY: no fee or slippage and 0.25 USD of gas. A lump twin of 0.5 USD at f 0.5 has two legs of exactly
+    0.25 USD, each costing its size: neither is sent, no order, the piece kept in USDC. Twice one ulp above 0.25:
+    both legs sent. At f 0.75 a 1 USD lump sends its 0.75 USD BTC leg and keeps the 0.25 USD ETH leg."""
+    up = float(np.nextafter(0.25, 1.0))
+    for total, f, sent, kept, legs in (
+        (0.5, 0.5, 0.0, 0.5, []),
+        (2.0 * up, 0.5, 2.0 * up, 0.0, [up, up]),
+        (1.0, 0.75, 0.75, 0.25, [0.75]),
+    ):
+        res = run(flat(4), params("lump", s0=0.0, f=f, total=total), GAS_ONLY)
+        row = buys(res)[0]
+        assert row["sent"] == sent and row["kept"] == kept and row["capped"] == 0.0, (total, f)
+        assert res.attrs["fills"]["usd"].tolist() == legs
+        assert res.attrs["orders"].tolist() == ([0] if legs else [])
+        assert list(res.attrs["reasons"]) == (["buy"] if legs else []) and row["reason"] == ("buy" if legs else "")
+        assert DB.run_measures(res, GAS_ONLY)["kept_usd"] == kept
+        if legs:
+            check_money(res, flat(4), GAS_ONLY)
+
+
+def test_a_first_buy_whose_legs_cannot_pay_their_gas_sends_nothing():
+    """A first buy of s0 f D = 750 USD a coin under 1,000 USD of gas a leg: no leg is sent, no order."""
+    costs = replace(GAS_ONLY, gas_usd_per_trade=1000.0)
+    res = run(flat(5), params("hold", s0=0.3, f=0.5), costs)
+    assert res.attrs["orders"].tolist() == [] and len(res.attrs["fills"]) == 0 and len(res.attrs["buys"]) == 0
+    sig = hand_signal(days(5), [1.0] * 5, [1.2] * 5)
+    res = run(flat(5), params(s0=0.3, f=0.5), costs, signal=sig)
+    row = buys(res)[0]
+    assert res.attrs["orders"].tolist() == [] and row["reason"] == "" and row["sent"] == 0.0
+    assert row["kept"] == math.fsum([0.5 * 0.1 * 3500.0, 0.5 * 0.1 * 3500.0])
+
+
+KIND_STARTS = st.sampled_from([(k, s) for k in ("dip", "dip", "dca", "lump") for s in DB.STARTS])
+
+
+@given(
+    seed=st.integers(0, 2**32 - 1),
+    case=KIND_STARTS,
+    setting=st.sampled_from(DB.SETTINGS),
+    costs=st.sampled_from([ZERO, COSTS, COSTS_2X]),
+    gaps=st.sampled_from([(0.0, 0.0), (0.03, 0.05), (0.08, 0.08)]),
+)
+@example(seed=5, case=("dip", (0.3, 0.75)), setting=DB.Setting(0.1, 0.05, 0.1, 1.0), costs=COSTS, gaps=(0.08, 0.08))
+def test_a_buy_never_sells_and_spends_exactly_what_it_sent(seed, case, setting, costs, gaps):
+    """Over dip runs and twins, every start, 0, 1x and 2x costs, calm and gapping opens: every buy is a dollar order
+    whose fill-log legs are buys of the USD it asked for; the USDC at the close after it fell by exactly those legs'
+    USD (1e-9 of the wallet), the sum of the buys table's 'sent' (plus the first buy's USD at close 0); no coin's
+    units fall across a buy's fill row; check_dollars and the book agree."""
+    kind, (s0, f) = case
+    panel = random_panel(300, seed, (0.06, 0.07), gaps)
+    total = 2500.0 if kind in ("dca", "lump") else None
+    p = params(kind, setting=setting, s0=s0, f=f, total=total)
+    res = run(panel, p, costs)
+    v = P.wallet_values(res["ret"].to_numpy(), costs.capital_usd)
+    w = res[list(pf.WEIGHT_COLUMNS)].to_numpy()
+    cash = (1.0 - res["position"].to_numpy()) * v
+    fills = res.attrs["fills"]
+    sent_at = {int(r["close"]): r["sent"] for r in buys(res)}
+    for t, reason, kind_, usd in zip(
+        res.attrs["orders"].tolist(),
+        res.attrs["reasons"],
+        res.attrs["order_kinds"],
+        res.attrs["order_usd"].tolist(),
+        strict=True,
+    ):
+        if reason == "limit":
+            assert kind_ == "target"
+            continue
+        assert kind_ == "dollar" and reason in ("first", "buy", "first+buy")
+        legs = fills[fills["bar"] == t + 1]
+        assert set(legs["side"]) <= {"buy"} and (legs["units"] > 0).all()
+        assert legs["usd"].tolist() == [u for u in usd if u > 0.0]
+        spent = math.fsum(legs["usd"])
+        assert cash[t] - cash[t + 1] == pytest.approx(spent, rel=0, abs=1e-9 * v[t])
+        first = (s0 * f * D + s0 * (1.0 - f) * D) if t == 0 and s0 > 0 else 0.0
+        assert spent == pytest.approx(first + sent_at.get(t, 0.0), rel=1e-12)
+        for a, asset in enumerate(pf.ASSETS):
+            before = w[t, a] * v[t] / panel[(asset, "close")].iloc[t]
+            after = w[t + 1, a] * v[t + 1] / panel[(asset, "close")].iloc[t + 1]
+            assert after >= before * (1.0 - 1e-12)
+    check_money(res, panel, costs)
+
+
+def test_a_step_whose_value_parts_from_the_engine_is_a_consistency_error(monkeypatch):
+    real = DB._Book.advance
+
+    def off(self, target):
+        out = real(self, target)
+        if self.t == 4:
+            self.value *= 1.0 + 1e-15
+        return out
+
+    monkeypatch.setattr(DB._Book, "advance", off)
+    with pytest.raises(DB.ConsistencyError, match="close 4: the engine's value"):
+        run(random_panel(30, 3), params("hold", s0=0.3))

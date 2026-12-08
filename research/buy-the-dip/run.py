@@ -1,11 +1,17 @@
 """buy-the-dip: the study's one script (``research/buy-the-dip/PLAN.md`` sections 3-14; section numbers below are that
 file's).
 
-SCOUTING ONLY. Every number comes from the reference portfolio engine (``lab.runner.portfolio``, driven by
-``lab.runner.dipbuy`` through ``protect.run_overlay``), not NautilusTrader (AGENTS.md hard rule 3), with the
-PLACEHOLDER costs of ``config/costs.yaml`` and exchange candles standing in for Base prices. It claims no edge and
-approves nothing. It reads the train years only: every panel comes from ``lab.data.panel.load_panel`` with
-``last_close`` = 2023-01-01 00:00 UTC (the last train close); validate and test stay unread.
+SCOUTING ONLY. Every number comes from a reference engine, not NautilusTrader (AGENTS.md hard rule 3), with the costs
+``config/costs.yaml`` holds and exchange candles standing in for Base prices. It claims no edge and approves nothing. It
+reads the train years only: every panel comes from ``lab.data.panel.load_panel`` with ``last_close`` = 2023-01-01
+00:00 UTC (the last train close); validate and test stay unread.
+
+Run 0 (2026-11-24) ran ``lab.runner.dipbuy`` on ``portfolio._simulate`` through ``protect.run_overlay``, with every buy
+a target-weight order, on the placeholder costs the file then held. Amendment R3 (PLAN.md section 12, 2026-12-07, the
+owner's answer to QA finding Q6): every buy is a dollar order that spends its USD and never sells
+(``lab.runner.dollars``), and amendment runs read the catalog R3 pins, with the measured costs the file holds now. Run
+0's records stay as they were: its RUNLOG lines, and its tracked ``decision.json`` and ``runs.csv`` in this folder,
+which no later run writes.
 
     uv run python research/buy-the-dip/run.py                                  # run 0 on real data (2 workers)
     uv run python research/buy-the-dip/run.py --amendment 1                    # amendment run 1 (stop rule 6)
@@ -16,9 +22,11 @@ Start guards, all before anything is written (exit 2): a real run uses the pinne
 results/buy-the-dip, ``--config-dir`` unset or config/, ``--catalog-dir`` data/catalog) and a dry run never writes into
 results/buy-the-dip or anywhere in the repo; ``--fast`` is for dry runs only; run 0 refuses an earlier run folder (a
 real run 0: any results/buy-the-dip/) and ``--amendment k`` refuses unless 1 <= k <= 2, ``run<k-1>/start.json``
-exists, ``run<k>/`` does not, every earlier run is the same kind of run and (real data) PLAN.md section 12's
+exists (else, for a run whose folder is gone, the RUNLOG holds its start line and its 'complete' line and its tracked
+copies exist), ``run<k>/`` does not, every earlier run is the same kind of run and (real data) PLAN.md section 12's
 amendments list holds ``- **Amendment run k``; the RUNLOG must not hold this run number; a real run refuses a dirty git
-tree and a catalog whose bars hash is not the pinned one; ``risk_limits("steady")`` must give exactly min_cash 0.20 and
+tree and a catalog whose bars hash is not the pinned one (run 0: section 3's; runs 1 and 2: amendment R3's bars hash
+and snapshot id); ``risk_limits("steady")`` must give exactly min_cash 0.20 and
 max_coin 0.60 (section 4) and every start's targets must pass ``check_targets`` with them and h = 0.02; a real run
 whose projection (the A1 timing, made again at start) is above 240 CPU-minutes does not start (stop rule 7).
 
@@ -29,8 +37,9 @@ high for each source and f, stage 1 (Kraken 1x) in worker processes by window bl
 ``run<k>/blocks/`` as it returns, D1, stage 2 (Binance 1x and Kraken 2x), the 1x/2x check, D2 and D3, the consistency
 stops of section 10 (stop rule 5: exit 3, recorded in ``summary.json``), and the outputs: ``runs.parquet``,
 ``ladders.parquet`` and ``failures.parquet`` (written before any count or decision), ``summary.json`` and
-``decision.json`` in ``run<k>/``; the tracked ``RUNLOG.jsonl``, ``runs.csv`` and ``decision.json`` in this folder
-(dry runs: ``<out>/tracked/``). Exit codes: 0 done, 2 refused at start, 3 stopped.
+``decision.json`` in ``run<k>/``; the tracked ``RUNLOG.jsonl`` in this folder, and the tracked ``runs.csv`` and
+``decision.json`` in this folder for run 0 and in ``run<k>/`` under this folder for amendment run k (dry runs:
+``<out>/tracked/``). Exit codes: 0 done, 2 refused at start, 3 stopped.
 
 The computations (the ladder, the twins, the measures, the rules D1-D3) live in tested code, ``lab/runner/dipbuy.py``.
 This file holds the pinned values, the guards, the grid's bookkeeping and the outputs. ``research/`` is never imported
@@ -65,6 +74,7 @@ from lab.data.external import HoldoutWindowError
 from lab.data.panel import instruments, load_panel
 from lab.data.synthetic import synthetic_market
 from lab.runner import dipbuy as DB
+from lab.runner import dollars as DL
 from lab.runner import holdmix as H
 from lab.runner import portfolio as pf
 from lab.runner import protect as P
@@ -81,8 +91,11 @@ DEFAULT_CATALOG = REPO / "data" / "catalog"
 
 INTERVAL = "1d"
 LAST_CLOSE = H.LAST_CLOSE  # 2023-01-01 00:00 UTC, the last train close (section 3)
-SNAPSHOT_ID = "1746a21b75683e76"  # section 3 (recorded; the hashes decide)
-BARS_SHA256 = "08f5ca2ca56dbba2526673bcf3515e25ca6d097da4c91b6c08e492ae21b3cd1e"  # section 3
+SNAPSHOT_ID = "1746a21b75683e76"  # section 3: run 0's catalog (recorded; the hashes decide)
+BARS_SHA256 = "08f5ca2ca56dbba2526673bcf3515e25ca6d097da4c91b6c08e492ae21b3cd1e"  # section 3: run 0's
+SNAPSHOT_ID_R3 = "6914f1d7a5c206c8"  # amendment R3: the catalog of amendment runs 1 and 2 (enforced)
+BARS_SHA256_R3 = "c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9"  # amendment R3
+TRACKED_FILES = ("decision.json", "runs.csv")  # a run's tracked copies (RUNLOG.jsonl is shared)
 PANEL_HASHES = {
     "KRAKEN": "355aabe22c8a9a8173db6bd954cb7a8c43dd65b2211c04bfe21f509a4572ebc6",
     "BINANCE": "2c1a42572f08935523f6edf284edf3bd44d8d8f5bc2293a36693f3aeb6c57587",
@@ -118,14 +131,30 @@ INTERPRETATIONS = {
     "same_kind_of_run": "--amendment k refuses unless every earlier run has the same data (real or synthetic) and "
     "--fast setting",
     "runlog": "A run number the RUNLOG already holds for the same data (any line) is refused. Besides the start line, "
-    "an event line is appended when a run completes, stops or crashes",
-    "snapshot": "Section 3's snapshot id is recorded with the catalog's; the bars hash and the panel hashes decide "
-    "(stop rule 2 names them, not the id), as in protect-gains",
+    "an event line is appended when a run completes, stops or crashes. Since amendment R3 the start line also "
+    "records --fast (run 0's line has no such key: a real run is never fast)",
+    "snapshot": "Run 0: section 3's snapshot id is recorded with the catalog's; the bars hash and the panel hashes "
+    "decide (stop rule 2 names them, not the id), as in protect-gains. Amendment runs (R3): the catalog's bars hash "
+    "must be R3's c6745028... and its snapshot id R3's 6914f1d7a5c206c8 (both enforced, as R3 pins both); section 3's "
+    "panel hashes and row counts are enforced for every run (the train panels did not change). Run 0's pins stay in "
+    "the script and in every start record",
+    "previous_run": "--amendment k reads each earlier run j from run<j>/start.json when it exists. When it does not "
+    "(run 0's results folder is not kept on every machine), run j is read from the RUNLOG this run appends to: it "
+    "must hold exactly one start line of run j and exactly one event line for it, 'complete', both with this run's "
+    "data (and --fast, read as False when the line has no such key), and run j's tracked decision.json and runs.csv "
+    "must exist. The start record keeps, for every earlier run, where it was read from, its RUNLOG lines and its "
+    "tracked copies' SHA-256; at the end of the run the copies are hashed again and must be unchanged (stop rule 5)",
+    "tracked_copies": "Run 0's tracked decision.json and runs.csv are in this folder; amendment run k writes its own to "
+    "run<k>/ in this folder (dry runs: <out>/tracked/run<k>/), so no run overwrites an earlier run's copies. The "
+    "RUNLOG stays one file. No run writes into an earlier run's results folder",
+    "costs": "Costs are Costs.from_yaml(capital_usd=5000) and its stressed(2.0), from config/costs.yaml as the file "
+    "holds them at the run: run 0 read the placeholders it then held; amendment runs read the measured costs "
+    "(owner-approved 2026-11-25). So run 1 differs from run 0 in both the order type and the costs",
     "limits": "risk_limits('steady') must give min_cash exactly 0.20 and max_coin exactly 0.60 (section 4: 'the run "
     "refuses to start if the file's values differ from these'), and each start's targets must pass check_targets "
     "with them and h = 0.02; the budget as read is recorded and shown in D3 (not enforced)",
-    "config_hash": "The config hash covers the plan's list (dipbuy.py, protect.py, portfolio.py, holdmix.py, "
-    "reference.py, trend.py, lab/validation/*.py, the data loaders, config/*.yaml, pyproject.toml, uv.lock, this "
+    "config_hash": "The config hash covers the plan's list (dipbuy.py, dollars.py (R3), protect.py, portfolio.py, "
+    "holdmix.py, reference.py, trend.py, lab/validation/*.py, the data loaders, config/*.yaml, pyproject.toml, uv.lock, this "
     "script and PLAN.md) and the files those import for the numbers (interface.py, steady.py for the panel hash, "
     "lab/data/panel.py, catalog.py, external.py, loaders.py and lab/config.py)",
     "stop_rule_3": "The loader is wrapped: a close after 2023-01-01 00:00 UTC stops the run before load_panel sees it "
@@ -136,19 +165,29 @@ INTERPRETATIONS = {
     "failures": "A run that raises (other than a consistency stop) is logged as failed with its error text and "
     "traceback, and the grid goes on; a failed dip run's twins are logged as failed too (their total is the dip "
     "run's); every decision that needs its pool is MISSING (stop rule 4)",
-    "consistency": "Stop rule 5 in each run: the step's book against the engine's weights at every close (bit for "
-    "bit) and its values against the run's own returns (1e-12); every order's targets through check_targets (R1); "
-    "each dip run's triggers, crossings and re-arms against the one-pass recompute from I and H; each twin's total "
-    "against its dip run's, and the twins of a dip run whose ordered total is 0 against hold bit for bit; the book "
-    "of coin units and cash (protect.check_book) on every 9th run of a block; every run's fee check "
+    "consistency": "Stop rule 5 in each run: the step's book against the engine's value and weights at every close "
+    "(bit for bit) and its values against the run's own returns (1e-12); every order's targets through "
+    "check_targets (R1; a dollar order's nominal targets); R3's checks of every dollar order (dollars.check_dollars, "
+    "INTERPRETATIONS['dollar_checks']); each dip run's triggers, crossings and re-arms against the one-pass "
+    "recompute from I and H; each twin's total against its dip run's, and the twins of a dip run whose ordered "
+    "total is 0 against hold bit for bit; the book of coin units and cash for both kinds of order "
+    "(dollars.check_book, in place of protect.check_book) on every 9th run of a block; every run's fee check "
     "(holdmix.money_metrics); after each stage the counts; after stage 2 the Kraken 1x and 2x dip runs' triggers, "
-    "crossings and re-arms (dipbuy.events_hash); at the end every hashed file hashed again",
+    "crossings and re-arms (dipbuy.events_hash); at the end every hashed file and every earlier run's tracked copies "
+    "hashed again",
+    "dollar_checks": "R3's stop-rule-5 checks on every run, every dollar order: every leg is a buy (side buy, units "
+    "> 0) and the fill row holds exactly the legs the order sent; each leg's USD is the order's and its cost "
+    "usd * rate(usd) + gas; units = (usd - cost) / open to 1e-12 relative; the USDC at the fill close is the USDC "
+    "at the order close less the legs' USD, and each coin's USD at the open rose by usd - cost, both to 1e-9 of the "
+    "wallet. Limit fixes, the brake's sale and buy-back stay target orders, checked as before",
     "cost_check": "Section 10's 'order closes equal at 1x and 2x' is read as the ladder's own decisions, the "
     "triggers, the crossings and the re-arms, which come from I alone and must be equal (else stop rule 5). The "
     "orders actually sent can differ where a cap leaves nothing or a limit fix falls on another close (the weights "
-    "move by a hair with the costs); summary.json counts those runs (orders_differ_1x_2x), as a description",
+    "move with the costs, and under R3 a dollar leg's cost comes out of its coin); summary.json counts those runs "
+    "(orders_differ_1x_2x), as a description",
     "runs_csv": "One row per run (section 14): its keys, status, F, delta, G, T_dca, T_lump, T_hold and the buying "
-    "measures, the USDC left, the worst knife and the fees; no Sharpe, end value or total return column",
+    "measures (since R3 with kept_usd, the USD of legs too small to pay their own cost, kept in USDC), the USDC "
+    "left, the worst knife and the fees; no Sharpe, end value or total return column",
     "parallel": "Workers are forked processes (multiprocessing 'fork'; start.json records the platform: fork is safe "
     "on Linux, where the real run is made); rows are sorted by a pinned key, so the outputs do not depend on the "
     "number of workers",
@@ -257,6 +296,9 @@ def pinned_values() -> dict:
             "stress": STRESS,
             "snapshot_id": SNAPSHOT_ID,
             "bars_sha256": BARS_SHA256,
+            "snapshot_id_r3": SNAPSHOT_ID_R3,
+            "bars_sha256_r3": BARS_SHA256_R3,
+            "tracked_files": TRACKED_FILES,
             "panel_hashes": PANEL_HASHES,
             "rows": ROWS,
             "last_close": LAST_CLOSE,
@@ -290,6 +332,7 @@ def frozen_paths() -> list[str]:
             "research/buy-the-dip/PLAN.md",
             "research/buy-the-dip/run.py",
             "lab/runner/dipbuy.py",
+            "lab/runner/dollars.py",
             "lab/runner/protect.py",
             "lab/runner/holdmix.py",
             "lab/runner/portfolio.py",
@@ -419,6 +462,19 @@ def runlog_path(out: Path, synthetic: bool) -> Path:
     return tracked_dir(out, synthetic) / "RUNLOG.jsonl"
 
 
+def copies_dir(out: Path, synthetic: bool, k: int) -> Path:
+    """Run ``k``'s tracked ``decision.json`` and ``runs.csv`` (INTERPRETATIONS["tracked_copies"]): the tracked folder
+    for run 0, its ``run<k>/`` for amendment run k, so no run overwrites an earlier run's copies."""
+    base = tracked_dir(out, synthetic)
+    return base if k == 0 else base / f"run{k}"
+
+
+def copies_hashes(out: Path, synthetic: bool, k: int) -> dict[str, str | None]:
+    """SHA-256 of run ``k``'s tracked copies (None for a missing one)."""
+    folder = copies_dir(out, synthetic, k)
+    return {name: sha256_file(folder / name) if (folder / name).is_file() else None for name in TRACKED_FILES}
+
+
 def amendment_row_present(plan_text: str, k: int) -> bool:
     """PLAN.md section 12's list of amendments (from the line starting ``**Amendments:**`` to the heading ``## 13.``)
     holds a line starting with ``- **Amendment run k``."""
@@ -470,25 +526,69 @@ def check_layout(out: Path, k: int, synthetic: bool) -> None:
         return
     if not 1 <= k <= MAX_AMENDMENTS:
         raise Refusal(f"--amendment {k}: amendment runs are numbered 1..{MAX_AMENDMENTS} (stop rule 6)")
-    if not (out / f"run{k - 1}" / "start.json").is_file():
-        raise Refusal(f"--amendment {k}: {out / f'run{k - 1}' / 'start.json'} does not exist")
     if (out / f"run{k}").exists():
         raise Refusal(f"--amendment {k}: {out / f'run{k}'} exists (a run is never resumed: stop rule 6)")
 
 
-def check_earlier_runs(out: Path, k: int, data: str, fast: bool) -> None:
-    """An amendment run continues the same kind of run (INTERPRETATIONS["same_kind_of_run"])."""
+def runlog_run(log: Path, j: int, data: str) -> dict | None:
+    """Run ``j`` as the RUNLOG records it (INTERPRETATIONS["previous_run"]): its one start line and its one event
+    line, which must be 'complete', both with ``data``; None otherwise."""
+    lines = [
+        e
+        for e in runlog_entries(log)
+        if e.get("script") == SCRIPT and e.get("run") == j and e.get("data") == data
+    ]
+    starts = [e for e in lines if "event" not in e]
+    events = [e for e in lines if "event" in e]
+    if len(starts) != 1 or len(events) != 1 or events[0]["event"] != "complete":
+        return None
+    return {"start": starts[0], "complete": events[0]}
+
+
+def check_earlier_runs(out: Path, k: int, data: str, fast: bool, synthetic: bool) -> list[dict]:
+    """Every earlier run exists and was the same kind of run (INTERPRETATIONS["same_kind_of_run"] and
+    ["previous_run"]): from ``run<j>/start.json`` when it exists, else from the RUNLOG and its tracked copies. Returns
+    what the start record keeps of each."""
+    log = runlog_path(out, synthetic)
+    earlier = []
     for j in range(k):
         path = Path(out) / f"run{j}" / "start.json"
-        try:
-            start = json.loads(path.read_text())
-            seen = (start["data"], bool(start["fast"]))
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise Refusal(f"--amendment {k}: cannot read run {j}'s start record {path}: {exc!r}") from exc
+        lines = runlog_run(log, j, data)
+        if path.is_file():
+            try:
+                start = json.loads(path.read_text())
+                seen = (start["data"], bool(start["fast"]))
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise Refusal(f"--amendment {k}: cannot read run {j}'s start record {path}: {exc!r}") from exc
+            read_from = "start.json"
+        elif lines is not None:
+            seen = (data, bool(lines["start"].get("fast", False)))
+            read_from = "RUNLOG"
+            missing = [n for n, h in copies_hashes(out, synthetic, j).items() if h is None]
+            if missing:
+                raise Refusal(
+                    f"--amendment {k}: run {j} is read from {log}, but its tracked {', '.join(missing)} "
+                    f"{'is' if len(missing) == 1 else 'are'} not in {copies_dir(out, synthetic, j)}"
+                )
+        else:
+            raise Refusal(
+                f"--amendment {k}: {path} does not exist, and {log} holds no single start line and 'complete' line "
+                f"of {data} run {j} (INTERPRETATIONS['previous_run'])"
+            )
         if seen != (data, fast):
             raise Refusal(
                 f"--amendment {k}: run {j} was a {seen[0]} run (fast {seen[1]}); this one is {data} (fast {fast})"
             )
+        earlier.append(
+            {
+                "run": j,
+                "read_from": read_from,
+                "runlog": lines,
+                "tracked_dir": str(copies_dir(out, synthetic, j)),
+                "tracked_sha256": copies_hashes(out, synthetic, j),
+            }
+        )
+    return earlier
 
 
 def check_runlog(path: Path, k: int, data: str) -> None:
@@ -500,14 +600,26 @@ def check_runlog(path: Path, k: int, data: str) -> None:
             )
 
 
-def read_snapshot(catalog_dir: Path, synthetic: bool) -> dict:
+def snapshot_pins(k: int) -> dict:
+    """The catalog run ``k`` reads (INTERPRETATIONS["snapshot"]): section 3's for run 0 (the id recorded, the bars hash
+    enforced), amendment R3's for runs 1 and 2 (both enforced)."""
+    if k == 0:
+        return {"by": "section 3", "snapshot_id": SNAPSHOT_ID, "bars_sha256": BARS_SHA256, "id_enforced": False}
+    return {"by": "amendment R3", "snapshot_id": SNAPSHOT_ID_R3, "bars_sha256": BARS_SHA256_R3, "id_enforced": True}
+
+
+def read_snapshot(catalog_dir: Path, synthetic: bool, k: int = 0) -> dict:
     """``snapshot_id`` and ``bars_content_sha256`` from ``SNAPSHOT.json`` (metadata only, no bar). A real run refuses
-    another bars hash (section 3, stop rule 2). Dry runs read nothing."""
+    another bars hash than its pins' (:func:`snapshot_pins`; stop rule 2) and, for an amendment run, another snapshot
+    id. Dry runs read nothing."""
+    pins = snapshot_pins(k)
+    extra = {} if k == 0 else {"plan_bars_sha256": pins["bars_sha256"], "pinned_by": pins["by"]}
     if synthetic:
         return {
             "snapshot_id": "synthetic",
             "bars_content_sha256": "synthetic",
-            "plan_snapshot_id": SNAPSHOT_ID,
+            "plan_snapshot_id": pins["snapshot_id"],
+            **extra,
         }
     path = Path(catalog_dir) / catalog.SNAPSHOT_FILE
     try:
@@ -515,14 +627,20 @@ def read_snapshot(catalog_dir: Path, synthetic: bool) -> dict:
     except (OSError, ValueError) as exc:
         raise Refusal(f"cannot read {path}: {exc}") from exc
     snap = {"snapshot_id": data.get("snapshot_id"), "bars_content_sha256": data.get("bars_content_sha256")}
-    if snap["bars_content_sha256"] != BARS_SHA256:
+    if snap["bars_content_sha256"] != pins["bars_sha256"]:
         raise Refusal(
-            f"the catalog's bars hash {snap['bars_content_sha256']!r} is not {BARS_SHA256} (PLAN.md section 3, stop "
-            "rule 2)"
+            f"the catalog's bars hash {snap['bars_content_sha256']!r} is not {pins['bars_sha256']} (PLAN.md "
+            f"{pins['by']}, stop rule 2)"
         )
     if not isinstance(snap["snapshot_id"], str) or not snap["snapshot_id"]:
         raise Refusal(f"{path} names no snapshot_id")
-    snap["plan_snapshot_id"] = SNAPSHOT_ID
+    if pins["id_enforced"] and snap["snapshot_id"] != pins["snapshot_id"]:
+        raise Refusal(
+            f"the catalog's snapshot id {snap['snapshot_id']!r} is not {pins['snapshot_id']} (PLAN.md {pins['by']}, "
+            "stop rule 2)"
+        )
+    snap["plan_snapshot_id"] = pins["snapshot_id"]
+    snap.update(extra)
     return snap
 
 
@@ -797,6 +915,7 @@ CSV_COLUMNS = (
     "first_order_days",
     "ordered_usd",
     "sent_usd",
+    "kept_usd",
     "capped_usd",
     "blocked_usd",
     "unfilled_usd",
@@ -833,8 +952,9 @@ def _params(kind: str, s0: float, f: float, limits: Mapping, setting=None, total
 def _common_checks(res: pd.DataFrame, piece: pd.DataFrame, costs: Costs, limits: Mapping, book: bool) -> None:
     DB.check_order_targets(res, limits)
     DB.check_values(res)
+    DL.check_dollars(res, piece, costs)  # R3: every dollar order, every run
     if book:
-        P.check_book(res, piece, costs)
+        DL.check_book(res, piece, costs)
 
 
 def _hold_run(piece, costs, limits, s0, f, *, book: bool) -> tuple[pd.DataFrame, dict]:
@@ -1269,8 +1389,7 @@ def start_guards(args) -> dict:
         check_real_paths(out, config_dir, catalog_dir)
     data = "synthetic" if synthetic else "real"
     check_layout(out, k, synthetic)
-    if k:
-        check_earlier_runs(out, k, data, bool(args.fast))
+    earlier = check_earlier_runs(out, k, data, bool(args.fast), synthetic) if k else []
     check_runlog(runlog_path(out, synthetic), k, data)
     if k and not synthetic and not amendment_row_present(PLAN.read_text(), k):
         raise Refusal(
@@ -1283,7 +1402,7 @@ def start_guards(args) -> dict:
             f"Changes: {git['changes'][:10]}"
         )
     hashes = file_hashes(config_dir)
-    snapshot = read_snapshot(catalog_dir, synthetic)
+    snapshot = read_snapshot(catalog_dir, synthetic, k)
     limits = steady_limits(config_dir)
     grid = FAST if args.fast else PLAN_GRID
     check_starts(grid.starts, limits)
@@ -1311,6 +1430,7 @@ def start_guards(args) -> dict:
         "grid": grid,
         "costs": costs,
         "timing": timing,
+        "earlier": earlier,
     }
 
 
@@ -1343,6 +1463,9 @@ def run(args) -> int:
         "thresholds": thresholds(),
         "timing": g["timing"],
         "snapshot": g["snapshot"],
+        "snapshot_pins": {"run0": snapshot_pins(0), "amendment_runs": snapshot_pins(1), "this_run": snapshot_pins(k)},
+        "earlier_runs": g["earlier"],
+        "tracked_copies_dir": str(copies_dir(out, synthetic, k)),
         "out_dir": str(out),
         "config_dir": None if g["config_dir"] is None else str(g["config_dir"]),
         "catalog_dir": str(g["catalog_dir"]),
@@ -1363,6 +1486,7 @@ def run(args) -> int:
             "config_hash": start["config_hash"],
             "snapshot_id": g["snapshot"]["snapshot_id"],
             "data": g["data"],
+            "fast": bool(args.fast),
             "out_dir": str(out),
         },
     )
@@ -1383,6 +1507,7 @@ def run(args) -> int:
         results = study(args, g, start, run_dir, summary)
         if file_hashes(g["config_dir"]) != g["hashes"]:
             raise Stop("5", "a hashed file changed during the run (section 10)")
+        check_earlier_copies(g)
         write_outputs(results, g, run_dir)
     except Stop as exc:
         end(f"stopped: {exc}", f"stop rule {exc.rule}", stop={"rule": exc.rule, "message": str(exc)})
@@ -1531,11 +1656,19 @@ def write_block(folder: Path, block: dict) -> None:
         write_parquet(block[table], Path(folder) / f"{block_name(block['task'])}.{table}.parquet")
 
 
+def check_earlier_copies(g: Mapping) -> None:
+    """Every earlier run's tracked copies are as the start record found them (INTERPRETATIONS["previous_run"])."""
+    for run in g["earlier"]:
+        if copies_hashes(g["out"], g["synthetic"], run["run"]) != run["tracked_sha256"]:
+            raise Stop("5", f"run {run['run']}'s tracked copies changed during the run")
+
+
 def write_outputs(results: dict, g: dict, run_dir: Path) -> None:
-    """decision.json and the tracked files (the tables are already in ``run_dir``)."""
+    """decision.json and the tracked files (the tables are already in ``run_dir``); run k's tracked copies go to
+    :func:`copies_dir`, never over an earlier run's."""
     decision = json_text(results["decision"])
     write_text(run_dir / "decision.json", decision)
-    tracked = tracked_dir(g["out"], g["synthetic"])
+    tracked = copies_dir(g["out"], g["synthetic"], g["k"])
     write_text(tracked / "decision.json", decision)
     write_text(tracked / "runs.csv", csv_text(results["csv"]))
 

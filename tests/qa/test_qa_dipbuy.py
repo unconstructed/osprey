@@ -12,8 +12,9 @@ of ``lab/runner/dipbuy.py`` (never with ``dipbuy``'s own checkers):
 - the ladder's events (triggers, H*, crossings, re-arms) from I and a brute-force 365-day high, with the base B from
   the independent book and the pieces X * B (the remainder last); a gap through several lines is one order of their
   pieces; the ladder never orders more than M * B;
-- money adds up: an independent book of coin units and USDC cash fed each order's own target vector
-  (``tests/test_trend.vector_book``) equals every result column to 1e-12; weights stay in [0, 1];
+- money adds up: an independent book of coin units and USDC cash (``helpers.dollar_book``: each buy spends its legs'
+  USD and never sells, amendment R3; a limit fix re-cuts to its own target vector) equals every result column to
+  1e-12; weights stay in [0, 1];
 - limits hold: every order's targets keep the 2-point margin inside the Steady limits; a breach at a close is fixed
   by that close's order; the last close's decision is never sent;
 - the twins (dca, lump, hold) are due exactly the dip run's ordered total, and a run that orders nothing has twins
@@ -130,19 +131,19 @@ def my_ladders(i_close, high, setting) -> list[dict]:
 
 
 def book_of(panel, res, costs):
-    """``vector_book`` fed each order's own targets (the vector the rule sent at its decision close)."""
-    n = len(panel)
-    targets = np.full((n, 2), np.nan)
-    for t, vec in zip(res.attrs["orders"].tolist(), res.attrs["order_targets"], strict=True):
-        targets[t] = vec
-    shadow = res.copy()
-    shadow.attrs = dict(res.attrs)
-    shadow.attrs["targets"] = targets
-    return H.vector_book(panel, shadow, costs)
+    """``H.dollar_book``: each ladder or twin buy spends its legs' USD and never sells (amendment R3, Q6); a limit fix
+    re-cuts to its own target vector, as ``vector_book``."""
+    return H.dollar_book(panel, res, costs)
 
 
 def check_money(panel, res, costs):
     out, legs, _, value = book_of(panel, res, costs)
+    buys = {
+        t
+        for t, r in zip(res.attrs["orders"].tolist(), res.attrs["reasons"], strict=True)
+        if r in ("first", "buy", "first+buy")
+    }
+    assert all(leg["side"] == "buy" for leg in legs if leg["bar"] - 1 in buys), "a buy sold a coin (Q6)"
     for col in H.ALL_COLUMNS:
         np.testing.assert_allclose(res[col].to_numpy(), out[col], rtol=0, atol=TOL, err_msg=col)
     w = res[list(pf.WEIGHT_COLUMNS)].to_numpy()
@@ -198,9 +199,9 @@ def check_events(panel, res, setting, s0, f, value, w, capital):
         due = math.fsum(by_close[row.close])
         assert row.lines == len(by_close[row.close])
         assert row.due == pytest.approx(due, rel=1e-12, abs=1e-9)
-        parts = row.sent + row.capped + row.blocked + row.unfilled
+        parts = row.sent + row.kept + row.capped + row.blocked + row.unfilled  # kept: R3's legs not sent
         assert parts == pytest.approx(row.due, rel=1e-12, abs=1e-9)
-        assert min(row.sent, row.capped, row.blocked, row.unfilled) >= 0.0
+        assert min(row.sent, row.kept, row.capped, row.blocked, row.unfilled) >= 0.0
         assert (row.unfilled > 0) == (row.close == n - 1)
     return float(buys.loc[buys["close"] < n - 1, "due"].sum())
 
@@ -438,3 +439,39 @@ def test_the_app_docs_say_the_buy_the_dip_study_has_run():
     assert "[RESULTS.md](../../research/buy-the-dip/RESULTS.md)" in row
     assert "[AUDIT.md](../../research/buy-the-dip/AUDIT.md)" in row
 
+
+def test_q6_a_ladder_buy_only_buys_and_uses_its_piece_of_cash():
+    """Q6 (fixed by amendment R3, owner 2026-12-07; was a strict xfail in test_findings.py): a ladder buy spends
+    dollars at the next open and never sells, on a gap up (BTC opens at 110.5, ETH at 59.5) and a gap down (both at
+    59.5). The legs' USD is exactly the piece sent (PLAN.md sections 5 and 15, docs/app/features.md)."""
+    idx = pd.date_range("2020-01-01", periods=5, freq="D", tz="UTC", name="ts")
+
+    def bars(closes, opens):
+        c, o = np.asarray(closes, float), np.asarray(opens, float)
+        return pd.DataFrame(
+            {
+                "open": o,
+                "high": np.maximum(o, c) * 1.005,
+                "low": np.minimum(o, c) * 0.995,
+                "close": c,
+                "volume": np.full(5, 1000.0),
+            },
+            index=idx,
+        )
+
+    for btc3, eth3 in ((110.5, 59.5), (59.5, 59.5)):
+        panel = pf.make_panel(
+            {
+                "BTC": bars([100, 100, 85, btc3, btc3], [100, 100, 100, btc3, btc3]),
+                "ETH": bars([100, 100, 85, eth3, eth3], [100, 100, 100, eth3, eth3]),
+            },
+            snapshot_id="q",
+        )
+        p = {"kind": "dip", "Y": 0.10, "Z": 0.10, "X": 0.10, "M": 1.0, "s0": 0.3, "f": 0.5, **LIM}
+        res = DB.dip_buy(p, panel, replace(Costs.zero(), capital_usd=5000.0), DB.dip_signal(panel, 0.5))
+        row = res.attrs["buys"].iloc[0]
+        legs = res.attrs["fills"][res.attrs["fills"]["bar"] == int(row["close"]) + 1]
+        assert set(legs["side"]) == {"buy"}, "the ladder never sells (PLAN.md sections 5 and 15)"
+        assert legs["usd"].sum() == pytest.approx(row["sent"], rel=1e-12), "buy X% of my cash: the piece"
+        assert row["sent"] == pytest.approx(0.10 * 0.70 * 5000.0, rel=1e-12)  # X B, B the cash after the first buy
+        check_money(panel, res, replace(Costs.zero(), capital_usd=5000.0))

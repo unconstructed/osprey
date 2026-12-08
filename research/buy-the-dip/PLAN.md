@@ -79,7 +79,8 @@ before any buy-the-dip run.
   withdrawals.
 - **Four start wallets:** a starting crypto share s0 ∈ {0, 0.30} × BTC's share of the crypto f ∈ {0.50, 0.75}.
   - With s0 = 0.30 the first buy, to the targets (s0 · f, s0 · (1 − f)), is ordered at close 0 and filled at row 1's
-    open. With s0 = 0 the wallet starts all in USDC.
+    open. With s0 = 0 the wallet starts all in USDC. [R3, 2026-12-07: from amendment run 1 on, the first buy is a
+    dollar order of s0 · f · D and s0 · (1 − f) · D USD, as every buy is; section 12.]
   - f also sets how every ladder buy is split between BTC and ETH.
 - **The Steady limits as read** from `config/risk_levels.yaml` through `portfolio.risk_limits("steady")`, with
   h = 0.02:
@@ -127,6 +128,10 @@ It fixes, at t*:
 - the crossed lines' pieces are summed into **one order** at close t, filled at row t+1's open;
 - the order adds the piece's USD to the crypto, split f to BTC and (1 − f) to ETH, at close t's prices: the target
   vector is the current weights plus (f, 1 − f) × piece / V_t;
+  - [R3, 2026-12-07: this target vector is run 0's order only. QA finding Q6 showed that, filled at the next open, it
+    can sell a coin and spend more than the piece. From amendment run 1 on, the order is a dollar order: it spends
+    f × piece USD on BTC and (1 − f) × piece USD on ETH at row t+1's open, each leg's cost comes out of the coin it
+    buys, and it never sells. The caps and the targets checked by R1 are unchanged. Section 12, amendment R3.]
 - a line exactly at I_t is crossed.
 
 **Caps [R1].** If the target would put a coin above max_coin − h or cash below min_cash + h, the added amount is cut
@@ -256,6 +261,8 @@ monthly in N% of two-year periods. After its last buy the price fell up to K% fu
 - **Twins:** each twin's ordered total equals its dip run's total (before caps), and a dip run with no order has twins
   equal to hold bit for bit.
 - **Accounting** matches an independent book of coin units and cash on every 9th run, at run time.
+- **[R3] Dollar orders** (from amendment run 1 on), on every run: every leg is a buy; the USDC falls by exactly the
+  order's USD (to 1e-9 of the wallet); each leg adds (usd − cost) / open units (to 1e-12 relative). Section 12.
 - **[R1] Every order's targets** (the first buy, ladder buys and limit fixes, in dip runs and twins) pass
   `portfolio.check_targets` with the Steady limits as read and h = 0.02, checked at every order.
 - **Counts** equal section 7's exactly (31,948 and 58,680), failures included.
@@ -388,6 +395,83 @@ for this study.
   and 7 limit fixes) gives 28.7 ms a dip run, 22.9 ms a dca twin, 20.3 ms a lump twin and 19.2 ms a hold run, each
   with every check. So the plan's 90,628 runs take about 36.1 CPU-minutes, about 18 minutes on 2 workers. Run 0
   repeats this timing at its start, and stop rule 7 applies.
+- **R3 (2026-12-07, after run 0 (2026-11-24, `e62233e`), its audit (`AUDIT.md`: PASS) and QA round 1; the owner's
+  decision on QA finding Q6, [reports/director/2026-12-07-owner-answers-qa-round-1.md](../../reports/director/2026-12-07-owner-answers-qa-round-1.md)):
+  every buy spends dollars and never sells.**
+  - **The bug.** Section 5 made a ladder buy a target-weight order: the weights at close t plus (f, 1 − f) × piece /
+    V_t. `portfolio._simulate` fills such an order at the next open as |target − drifted weight| × V_open. When BTC
+    and ETH open apart from their close-t prices, that order can sell one coin, or spend more than the piece: QA's
+    repro (`reports/qa/repro/Q6.py`) shows a sale and up to 5.7 times the piece on ±30% gaps; on real daily opens
+    the excess is about 0.03% of M × B. Sections 4, 5 and 13 say the ladder never sells and buys X% of the cash.
+    The owner chose dollars, the reading the app's words already give, and approved the engine change and a rerun
+    the same day. Stop rule 5's steps apply: a regression test (`tests/qa/test_qa_dipbuy.py::
+    test_q6_a_ladder_buy_only_buys_and_uses_its_piece_of_cash` and `tests/test_dipbuy.py::
+    test_q6_a_ladder_buy_spends_its_piece_at_the_next_open_and_never_sells`), this amendment and a full rerun as
+    amendment run 1. TESTING.md bug rows #91-#93.
+  - **The fix.** Every buy is a **dollar order**: the first buy at close 0, each ladder buy, and the dca and lump
+    twins' pieces. Decided at close t, it fills at row t+1's open. For each coin a, its leg spends usd_a = (the first
+    buy's s0 · f_a · D at close 0, else 0) + f_a × piece USD, with (f_BTC, f_ETH) = (f, 1 − f). The leg costs
+    cost_a = usd_a × rate(usd_a) + gas, as every leg does; the cost comes out of the coin, so the leg adds
+    (usd_a − cost_a) / open_a units and the USDC falls by exactly usd_a. A dollar order never sells. A first buy and
+    a piece at close 0 stay one order.
+  - **Readings pinned** (`dipbuy.READINGS_PINNED['dollar_buys']`, `['legs']`, `['fill_log']` and `['caps']`, in the
+    config hash and the start record):
+    1. **A leg too small to pay for itself is not sent.** A leg of 0 USD is not sent. A leg whose cost reaches its
+       size (cost_a ≥ usd_a) is not sent either: its USD stays in USDC and is recorded as **kept** (a new column of
+       the buys table, `kept_usd` per run). If no leg is sent there is no order. "Ordered (before caps)" (R2.3) is
+       sent + kept + capped + blocked. A leg a little larger than its cost is still sent and buys less coin than the
+       gas it pays: that is QA finding Q14, which stays open for the owner.
+    2. **The caps are unchanged.** They are judged at close t on the close-t weights and V_t, and the amount is cut
+       as section 5 says. The nominal targets (the close-t weights plus (f, 1 − f) × a / V_t) are what R1 checks.
+    3. **Limit fixes stay target-weight orders,** as do a protect-gains brake's sale and buy-back (tests only).
+    4. **The fill log:** a dollar leg is a `buy` with weight before 0 and weight after usd / V_open, so
+       `holdmix.money_metrics` recovers V_open exactly; its units are (usd − cost) / open.
+    5. **Costs now move the weights a little** (each leg's cost comes out of its coin), so a cap or a limit fix can
+       fall on another close at 1x and 2x more often than in run 0. Section 10's 1x/2x check stays on the ladder's
+       own events (R2.2); the pairs whose sent orders differ are counted as before.
+  - **The engine.** `lab/runner/dollars.py` (new): a wallet whose target-order branch is `portfolio._simulate`'s loop
+    body operation for operation, with a dollar-order branch; `dollars.simulate`; and `dollars.run_overlay`, a copy of
+    `protect.run_overlay` on it. `dipbuy.dip_buy` runs through `dollars.run_overlay`. The ladder's own book of the
+    wallet is a `dollars.Wallet` and must equal the engine's value and weights bit for bit at every close. Tested:
+    target orders alone equal `portfolio._simulate` bit for bit, the overlay equals `protect.run_overlay` bit for bit,
+    and every run equals an independent one-pass engine and books of coin units and cash.
+  - **New checks** (stop rule 5, on every run; section 10): R3's dollar checks (`dollars.check_dollars`): every leg of
+    a dollar order is a buy, and the fill row holds exactly the legs the order sent; each leg's USD and cost are the
+    order's; its units are (usd − cost) / open to 1e-12 relative; the USDC falls by the order's USD and each coin's
+    USD at the open rises by usd − cost, both to 1e-9 of the wallet. The book of coin units and cash on every 9th run
+    is `dollars.check_book`, which knows both kinds of order, in place of `protect.check_book`. The config hash adds
+    `lab/runner/dollars.py`.
+  - **Unchanged:** H, the trigger, the lines and the pieces, re-arming, the caps' formula, the limit fix, the twins'
+    schedules and totals, the measures of section 8, D1-D3 and every threshold, the grid and the counts of section 7,
+    the windows, the stop rules, and section 13.
+  - **Costs.** Run 1 uses `config/costs.yaml` as it holds them now: the measured costs, owner-approved 2026-11-25
+    (`reports/costs/2026-11-25.md`). Run 0 read the placeholders the file then held. So run 1 differs from run 0 in
+    both the order type and the costs, and no difference between them can be put down to R3 alone. RESULTS.md says
+    so.
+  - **Data for amendment runs.** The catalog rebuilt by the lead on 2026-12-07 (`uv run python -m lab.data.build
+    --sources kraken,binance --coins BTC,ETH --intervals 1d --tolerance 0.01` on `d453adb`;
+    `reports/data/2026-12-07-6914f1d7a5c206c8.md`): snapshot `6914f1d7a5c206c8`, bars hash
+    `c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9`. An amendment run refuses to start unless
+    both match. Section 3's panel hashes and row counts (Kraken 2190 rows, Binance 1963) are still enforced: the
+    train panels did not change. Run 0's pins (`1746a21b75683e76`, `08f5ca2c…`) stay in section 3, in `run.py` and
+    in every start record.
+  - **Run 0 stays on record.** Its RUNLOG lines, its tracked `decision.json` and `runs.csv` in this folder,
+    `RESULTS.md` and `AUDIT.md` are not changed. Its results folder (`results/buy-the-dip/run0/`) is not on every
+    machine, so an amendment run whose previous run has no `start.json` reads that run from the RUNLOG (exactly one
+    start line and one 'complete' line, the same data) and requires its tracked copies; the start record keeps the
+    lines and the copies' SHA-256, and the run stops if the copies change while it runs. Amendment run k writes its
+    tracked copies to `research/buy-the-dip/run<k>/`, never over run 0's, and no run writes into `run0/`.
+  - Validate-window looks used: 0.
+- **A1 for run 1 (2026-12-07, on the R3 build, before run 1; synthetic bars only): 26.0 to 28.9 CPU-minutes, under
+  the 240 limit.** `run.py --time` three times (731 rows, 20 repetitions each; the busy setting (Y 0.10, Z 0.05,
+  X 0.10, M 1.00) from the all-USDC start with f = 50%: 4 ladders, 21 orders, 23 pieces and 7 limit fixes, as in A1)
+  with the measured costs and every check, R3's dollar checks included. The slowest timing: 24.1 ms a dip run,
+  18.7 ms a dca twin, 14.7 ms a lump twin and 12.7 ms a hold run, so the plan's 90,628 runs take about 28.9
+  CPU-minutes, about 14.4 minutes on 2 workers. Run 1 repeats the timing at its start, and stop rule 7 applies.
+- **Amendment run 1 (2026-12-07): amendment R3's dollar buys, on R3's catalog with the measured costs.** Trigger: QA
+  finding Q6 and the owner's decision of 2026-12-07 (stop rule 5's steps: a regression test, this amendment, a full
+  rerun). The plan's grid in full (90,628 runs, both stages), D1-D3 as fixed. The first of at most 2 amendment runs
+  (stop rule 6). Run 0 stays on record unchanged.
 
 ## 13. Allowed range (`risk-officer`, 2026-11-24, config only) [R1]
 

@@ -257,7 +257,10 @@ def with_targets(res) -> pd.DataFrame:
 
 
 def check_money(res, panel, costs) -> None:
-    out, legs, v_open, value = VECTOR_BOOK(panel, with_targets(res), costs)
+    if "order_kinds" in res.attrs:  # the dip buyer: dollar buys (amendment R3, Q6)
+        out, legs, v_open, value = H.dollar_book(panel, res, costs)
+    else:
+        out, legs, v_open, value = VECTOR_BOOK(panel, with_targets(res), costs)
     for col in RESULT_COLUMNS:
         np.testing.assert_allclose(res[col].to_numpy(), out[col], rtol=0, atol=1e-12, err_msg=col)
     np.testing.assert_allclose(wallet(res, costs.capital_usd), value, rtol=1e-12, atol=0)

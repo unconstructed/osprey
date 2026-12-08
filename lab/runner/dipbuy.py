@@ -1,12 +1,14 @@
 """buy-the-dip: the owner's dip ladder, its twins, its measures and decision rules.
 
-**SCOUTING only** (tests, demos and scouting; never in reports): it drives :mod:`lab.runner.portfolio`, the reference
-rebalancer, not NautilusTrader (AGENTS.md hard rule 3). ``research/buy-the-dip/PLAN.md`` is the contract; section
-numbers below are that file's. No existing file is changed: every run goes through ``protect.run_overlay``'s ``Step``
-protocol (with no brake, or behind one in the tests), which hands each decision to ``portfolio._simulate`` (decided at
-close t, filled at the open of t+1, costs from the ``Costs`` passed in). ``protect.index_signal``,
-``protect.rolling_windows``, ``protect.boom_removals``, ``protect.windows_without``, ``protect.check_book``,
-``holdmix.money_metrics`` and ``portfolio.check_targets`` are used read-only.
+**SCOUTING only** (tests, demos and scouting; never in reports): it drives :mod:`lab.runner.dollars`, the reference
+rebalancer's engine with dollar orders, not NautilusTrader (AGENTS.md hard rule 3). ``research/buy-the-dip/PLAN.md``
+is the contract; section numbers below are that file's. Since amendment R3 (owner, 2026-12-07, QA finding Q6) every
+run goes through ``dollars.run_overlay`` (``protect.run_overlay`` copied on :mod:`lab.runner.dollars`; with no brake,
+or behind one in the tests), which hands each decision to ``dollars.simulate`` (decided at close t, filled at the open
+of t+1, costs from the ``Costs`` passed in). Run 0 ran before R3, on ``protect.run_overlay`` and
+``portfolio._simulate``, where a buy was a target-weight order. ``protect.index_signal``, ``protect.rolling_windows``,
+``protect.boom_removals``, ``protect.windows_without``, ``holdmix.money_metrics`` and ``portfolio.check_targets`` are
+used read-only.
 
 The rule (section 5)
 --------------------
@@ -17,9 +19,14 @@ The rule (section 5)
   fixes H* = H_t*, the base B (the USDC at close t*, V_t* times the cash weight after any first buy) and the lines
   ``(1.0 - Y) * H* * (1.0 - Z) ** (k - 1)`` for k = 1 .. K, K = ``ceil(M / X - 1e-9)``, with pieces ``X * B`` (k < K)
   and ``(M - (K - 1) * X) * B`` (k = K).
-- **Buys:** at each close from t* on every line not yet crossed with ``I_t <= line_k`` is crossed; the crossed pieces
-  (``math.fsum``, line order) are one order, the target vector being the weights at close t plus
-  ``(f, 1 - f) * amount / V_t``.
+- **Buys (R3):** at each close from t* on every line not yet crossed with ``I_t <= line_k`` is crossed; the crossed
+  pieces (``math.fsum``, line order) are one **dollar order** (``dollars.Dollars``): ``f * amount`` USD of BTC and
+  ``(1 - f) * amount`` USD of ETH spent at the open of t+1, each leg's cost paid out of the coin it buys, nothing sold.
+  At close 0 the first buy's ``s0 f D`` and ``s0 (1 - f) D`` join the same order (``first+buy``), or are an order of
+  their own (``first``). A leg whose cost would reach its size (``dollars.sends``) is not sent and its USD stays in
+  USDC ("kept"). The order's nominal targets (``order_targets``, for ``check_targets``) are the weights at close t
+  plus ``(f, 1 - f) * amount / V_t``. Before R3 those targets were the order, a target-weight order that could sell
+  a coin across a gap (Q6).
 - **Re-arm** at the first close after t* where ``I_t >= H_t``; lines not crossed are dropped.
 - **Caps (R1):** a buy that would put a coin above ``max_coin - h`` or cash below ``min_cash + h`` is cut to the largest
   amount that keeps both; when that leaves nothing, no order is sent and the whole amount is "capped".
@@ -32,15 +39,16 @@ The executor (section 11)
 -------------------------
 :class:`BuyStep` is a ``protect.Step``: ``decide(t, w)``, ``waiting(t)`` (never: the ladder has no wait) and
 ``bought_back(t)`` (behind a brake: the ladder starts armed afresh). The ladder needs the wallet's USD value at each
-close, which ``_simulate`` does not hand to ``decide``: the step keeps a shadow book (:class:`_Book`) that repeats
-``_simulate``'s value and weight arithmetic operation for operation, and at every close the engine's weights must equal
-the book's bit for bit (else :class:`ConsistencyError`). Behind a brake the step is not asked while the wallet is
+close: the step keeps a shadow book (:class:`_Book`, a ``dollars.Wallet``, the engine's own arithmetic for both kinds of
+order), and at every close the engine's value (``see_value``) and weights must equal the book's bit for bit (else
+:class:`ConsistencyError`). Behind a brake the step is not asked while the wallet is
 stopped; the book then replays the closes it was not asked (the stop to all USDC, nothing while stopped, the buy-back
 to the step's targets), and the bit-for-bit check proves the replay.
 
 The twins (section 6) are the same step with another plan of buys: ``hold`` (none), ``dca`` (the dip run's ordered
 total in 12 equal pieces, piece j at the first close at least 30 j days after close 0) and ``lump`` (the total at close
-0), each with the same caps and limit fixes.
+0), each with the same caps and limit fixes, and their buys are dollar orders too. A limit fix, a brake's stop and its
+buy-back stay target-weight orders.
 
 Measures (section 8) and rules (section 9)
 ------------------------------------------
@@ -64,7 +72,8 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from lab.runner import holdmix, protect
+from lab.runner import dollars, holdmix, protect
+from lab.runner.dollars import Dollars
 from lab.runner.holdmix import ConsistencyError
 from lab.runner.portfolio import ASSETS, LIMIT_TOL, _breach_test, _prepare, check_targets, validate_panel
 from lab.runner.reference import Costs, _check_params, _real
@@ -152,7 +161,11 @@ NO_DEFAULT = "NO DEFAULT"
 ROBUST = "ROBUST"
 NOT_ROBUST = "NOT ROBUST"
 OK = "ok"
-LABEL = "SCOUTING, placeholder costs, train years 2017-2022, reference engine; claims no edge"
+LABEL = (
+    "SCOUTING, costs as config/costs.yaml holds them, train years 2017-2022, reference engine with dollar buys "
+    "(amendment R3); claims no edge"
+)
+LABEL_RUN_0 = "SCOUTING, placeholder costs, train years 2017-2022, reference engine; claims no edge"
 
 READINGS_PINNED = {
     "high_window": "H_t is the highest I over the panel rows with t - 365 days < close <= t (section 5, 'The rule "
@@ -163,16 +176,29 @@ READINGS_PINNED = {
     "(M - (K - 1) * X) * B; a close's amount is math.fsum of its crossed pieces in line order",
     "base": "B = V_t* * (1.0 - (w_BTC + w_ETH)), with w the weights at close t* or, at close 0, the first buy's targets "
     "(s0 f, s0 (1 - f)); V the engine's value at the close (the shadow book)",
+    "dollar_buys": "R3 (owner, 2026-12-07, Q6): every buy is a dollar order filled at the open of t+1. Its legs: "
+    "f * amount USD of BTC and (1 - f) * amount of ETH, amount the piece sent after caps (due, or a * V_t when a cap "
+    "cuts it); at close 0 plus (s0 f) * V_0 and (s0 (1 - f)) * V_0, the first buy, in the same order. A leg costs "
+    "usd * rate(usd) + gas, paid out of the coin it buys, which gains (usd - cost) / open units; USDC falls by the "
+    "legs' USD; nothing is sold. Limit fixes, a brake's stop and its buy-back stay target-weight orders",
+    "legs": "A leg of 0 USD is not sent. A leg whose cost reaches its size (cost >= usd) is not sent and its USD stays in "
+    "USDC; the buys table's 'kept' holds the piece's USD of such legs (decided at close t, where the leg's USD and cost "
+    "are known). When no leg is sent there is no order (reason ''). 'sent' is the piece's USD of the legs sent, "
+    "exactly the piece's USD spent; due = sent + kept + capped + blocked + unfilled up to rounding",
+    "fill_log": "A dollar leg's fill-log row: side 'buy', usd and cost as above, units (usd - cost) / price, "
+    "weight_before 0.0 and weight_after usd / V_open (so holdmix.money_metrics' V_open = usd / |weight change| holds to "
+    "a rounding or two); see dollars.py",
     "order_of_checks": "At a close the running ladder first re-arms (I_t >= H_t) or crosses lines, then an armed "
     "ladder may trigger; a line can never be crossed on a re-arm close (I_t is then the year's high and the previous "
     "close is inside the year)",
     "caps": "The cut amount a is min(amount, (max_coin - h - w_BTC) / f, (max_coin - h - w_ETH) / (1 - f), (1 - "
-    "min_cash - h) - (w_BTC + w_ETH)) in weight units (amount / V_t). When a cap binds and leaves a <= LIMIT_TOL "
-    "(1e-9 of the wallet, portfolio's round-off allowance) no order is sent and the whole amount is capped; an "
-    "amount of 0 sends nothing",
+    "min_cash - h) - (w_BTC + w_ETH)) in weight units (amount / V_t), on close t's weights and V_t (unchanged by R3). "
+    "When a cap binds and leaves a <= LIMIT_TOL (1e-9 of the wallet, portfolio's round-off allowance) no order is sent "
+    "and the whole amount is capped; an amount of 0 sends nothing",
     "lambda": "lambda = min(1, (max_coin - h) / w_BTC, (max_coin - h) / w_ETH, (1 - min_cash - h) / (w_BTC + "
     "w_ETH)), each term only for a coin weight > 0; the fix's targets are (lambda w_BTC, lambda w_ETH)",
-    "ordered": "'Ordered (before caps)' is the amount due at closes 0 .. n-2: sent + capped + blocked by a limit fix. "
+    "ordered": "'Ordered (before caps)' is the amount due at closes 0 .. n-2: sent + kept (R3) + capped + blocked by a "
+    "limit fix. "
     "Pieces crossed at the last close are 'not filled' and not ordered (a limit fix due there is never sent either). "
     "delta = ordered / B_0 with B_0 = (1 - s0) * D; the twins' total is the dip run's ordered",
     "twins": "dca-same: piece j (j = 0 .. 11) = total / 12 at the first close c with ts_c - ts_0 >= 30 j days "
@@ -345,55 +371,9 @@ def _signal_arrays(signal, bars: pd.DataFrame) -> tuple[list[float], list[float]
 # ------------------------------------------------------------------------------------------------ the book
 
 
-class _Book:
-    """``portfolio._simulate``'s value and weight arithmetic, operation for operation, so the step knows V_t."""
-
-    def __init__(self, o: Sequence[Sequence[float]], c: Sequence[Sequence[float]], costs: Costs):
-        self.o, self.c, self.costs = o, c, costs
-        self.t = 0
-        self.w = [0.0, 0.0]
-        self.value = costs.capital_usd
-
-    def advance(self, target: Sequence[float] | None) -> None:
-        """From close t to t + 1, with ``target`` the order sent at close t (None: no order)."""
-        o, c, costs, w = self.o, self.c, self.costs, self.w
-        t = self.t + 1
-        m = 2
-        g = [o[a][t] / c[a][t - 1] - 1.0 for a in range(m)]
-        wg = 0.0
-        for a in range(m):
-            wg += w[a] * g[a]
-        drift = 1.0 + wg
-        traded = [0.0] * m
-        if target is not None:
-            drifted = [w[a] * (1.0 + g[a]) / drift for a in range(m)]
-            traded = [abs(target[a] - drifted[a]) for a in range(m)]
-        total = 0.0
-        for a in range(m):
-            total += traded[a]
-        if total > 0.0:
-            h = [c[a][t] / o[a][t] - 1.0 for a in range(m)]
-            v_open = self.value * drift
-            gas = costs.gas_fraction(v_open)
-            k = 0.0
-            for a in range(m):
-                if traded[a] > 0.0:
-                    k += traded[a] * costs.rate(traded[a] * v_open) + gas
-            th = 0.0
-            for a in range(m):
-                th += target[a] * h[a]
-            ride = 1.0 + th
-            growth = drift * (1.0 - k) * ride
-            self.w = [target[a] * (1.0 + h[a]) / ride for a in range(m)]
-        else:
-            r = [c[a][t] / c[a][t - 1] - 1.0 for a in range(m)]
-            wr = 0.0
-            for a in range(m):
-                wr += w[a] * r[a]
-            growth = 1.0 + wr
-            self.w = [w[a] * (1.0 + r[a]) / growth for a in range(m)]
-        self.value *= growth
-        self.t = t
+class _Book(dollars.Wallet):
+    """The step's shadow book: :class:`dollars.Wallet`, the engine's own arithmetic for both kinds of order, so the
+    step knows V_t (amendment R3; before it, a copy of ``portfolio._simulate``'s)."""
 
 
 # ------------------------------------------------------------------------------------------------ the plans
@@ -493,7 +473,7 @@ def _scheduled(kind: str, total: float, times) -> tuple[dict[int, list[float]], 
 # ------------------------------------------------------------------------------------------------ the step
 
 
-BUY_COLUMNS = ("close", "ladder", "lines", "due", "sent", "capped", "blocked", "unfilled", "reason")
+BUY_COLUMNS = ("close", "ladder", "lines", "due", "sent", "capped", "blocked", "unfilled", "reason", "kept")
 
 
 class BuyStep:
@@ -516,12 +496,13 @@ class BuyStep:
         self.f = f
         self.min_cash, self.max_coin = limits["min_cash"], limits["max_coin"]
         self.breached = _breach_test(self.min_cash, self.max_coin)
+        self.costs = costs
         self.book = _Book(o, c, costs)
         self.last = len(o[0]) - 1
         self.reason_at: dict[int, str] = {}
         self.in_wait_at: dict[int, bool] = {}
         self.held: list[int] = []
-        self.sent: dict[int, tuple[float, float] | None] = {}
+        self.sent: dict[int, tuple[float, float] | Dollars | None] = {}
         self.values = [math.nan] * (self.last + 1)
         self.values[0] = costs.capital_usd
         self.asked: list[int] = []
@@ -556,7 +537,14 @@ class BuyStep:
         self.stopped = False
         self.plan.reset(t)
 
-    def decide(self, t: int, w: tuple[float, ...]) -> tuple[float, float] | None:
+    def see_value(self, t: int, value: float) -> None:
+        """The engine's value at close t (``dollars.run_overlay`` hands it before ``decide``): the book's, bit for
+        bit."""
+        self._sync(t)
+        if value != self.book.value:
+            raise ConsistencyError(f"close {t}: the engine's value {value!r} is not the step's book {self.book.value!r}")
+
+    def decide(self, t: int, w: tuple[float, ...]) -> tuple[float, float] | Dollars | None:
         self._sync(t)
         if list(w) != self.book.w:
             raise ConsistencyError(
@@ -566,9 +554,10 @@ class BuyStep:
         out = self._decide(t, w, self.book.value)
         self.sent[t] = out
         if out is not None:
+            targets = out.targets if isinstance(out, Dollars) else out
             try:
                 check_targets(
-                    out[0], out[1], min_cash=self.min_cash, max_coin=self.max_coin, headroom=HEADROOM
+                    targets[0], targets[1], min_cash=self.min_cash, max_coin=self.max_coin, headroom=HEADROOM
                 )
             except ValueError as exc:  # R1: every order's targets pass check_targets
                 raise ConsistencyError(f"close {t}: the order's targets fail check_targets: {exc}") from exc
@@ -576,13 +565,13 @@ class BuyStep:
         return out
 
     def _record(self, t: int, ladder: int, lines: int, due: float, reason: str, **parts) -> None:
-        row = dict.fromkeys(("sent", "capped", "blocked", "unfilled"), 0.0)
+        row = dict.fromkeys(("sent", "capped", "blocked", "unfilled", "kept"), 0.0)
         row.update(parts)
         self.buys.append(
-            (t, ladder, lines, due, row["sent"], row["capped"], row["blocked"], row["unfilled"], reason)
+            (t, ladder, lines, due, row["sent"], row["capped"], row["blocked"], row["unfilled"], reason, row["kept"])
         )
 
-    def _decide(self, t: int, w: tuple[float, ...], v: float) -> tuple[float, float] | None:
+    def _decide(self, t: int, w: tuple[float, ...], v: float) -> tuple[float, float] | Dollars | None:
         first = t == 0 and self.first
         base = self.targets if t == 0 else (w[0], w[1])
         due, ladder, crossed = self.plan.due(t, base, v)
@@ -596,24 +585,38 @@ class BuyStep:
             if due > 0.0:
                 self._record(t, ladder, len(crossed), due, "limit", blocked=due)
             return (lam * w[0], lam * w[1])
+        a = piece = 0.0
         if due > 0.0:
             want = due / v
             a = _cap(base, want, self.f, self.min_cash, self.max_coin)
             if a < want and a <= LIMIT_TOL:
-                reason = "first" if first else ""
-                self._record(t, ladder, len(crossed), due, reason, capped=due)
-                if first:
-                    self.reason_at[t] = reason
-                    return base
-                return None
-            sent = due if a == want else a * v
-            reason = self.reason_at[t] = "first+buy" if first else "buy"
-            self._record(t, ladder, len(crossed), due, reason, sent=sent, capped=due - sent)
-            return (base[0] + self.f * a, base[1] + (1.0 - self.f) * a)
-        if first:
-            self.reason_at[t] = "first"
-            return base
-        return None
+                a = 0.0
+                if not first:
+                    self._record(t, ladder, len(crossed), due, "", capped=due)
+                    return None
+            else:
+                piece = due if a == want else a * v
+        elif not first:
+            return None
+        # R3: one dollar order, the first buy's s0 D (close 0) and the piece split f / (1 - f), never a sale
+        share = (self.f, 1.0 - self.f)
+        firsts = (self.targets[0] * v, self.targets[1] * v) if first else (0.0, 0.0)
+        legs = [firsts[k] + share[k] * piece for k in range(2)]
+        send = [dollars.sends(u, self.costs) for u in legs]
+        usd = (legs[0] if send[0] else 0.0, legs[1] if send[1] else 0.0)
+        reason = ("first+buy" if piece > 0.0 else "first") if first else "buy"
+        if not (send[0] or send[1]):
+            reason = ""
+        if piece > 0.0:
+            sent = math.fsum(share[k] * piece for k in range(2) if send[k])
+            kept = math.fsum(share[k] * piece for k in range(2) if not send[k])
+            self._record(t, ladder, len(crossed), due, reason, sent=sent, capped=due - piece, kept=kept)
+        elif due > 0.0:  # the first buy alone: the piece capped to nothing
+            self._record(t, ladder, len(crossed), due, reason, capped=due)
+        if not reason:
+            return None
+        self.reason_at[t] = reason
+        return Dollars(usd=usd, targets=(base[0] + self.f * a, base[1] + (1.0 - self.f) * a))
 
 
 # ------------------------------------------------------------------------------------------------ the run
@@ -710,7 +713,7 @@ def dip_buy(
         steps.append(factory())
         return steps[-1]
 
-    result = protect.run_overlay(bars, costs, make, brake, brake_signal)
+    result = dollars.run_overlay(bars, costs, make, brake, brake_signal)
     step = steps[-1]
     _, lost = _scheduled(p["kind"], p["total"], bars.index.asi8) if p["kind"] != "dip" else ({}, 0.0)
     result.attrs.update(
@@ -898,6 +901,7 @@ RUN_MEASURES = (
     "first_order_days",
     "ordered_usd",
     "sent_usd",
+    "kept_usd",
     "capped_usd",
     "blocked_usd",
     "unfilled_usd",
@@ -957,6 +961,7 @@ def run_measures(result: pd.DataFrame, costs: Costs, signal: pd.DataFrame | None
         "first_order_days": _days(int(times[buy_orders[0]] - times[0])) if buy_orders else math.nan,
         "ordered_usd": ordered,
         "sent_usd": math.fsum(buys["sent"].tolist()),
+        "kept_usd": math.fsum(buys["kept"].tolist()),
         "capped_usd": math.fsum(buys["capped"].tolist()),
         "blocked_usd": math.fsum(buys["blocked"].tolist()),
         "unfilled_usd": math.fsum(buys["unfilled"].tolist()) + a["lost"],

@@ -18,6 +18,14 @@ claims no edge.
   and R2 (readings settled after the build's code review). Built and reviewed: `lab/runner/dipbuy.py`,
   [run.py](run.py), `tests/test_dipbuy.py` and `tests/test_dipbuy_run.py` (TESTING.md #71, #72, #74). A1 (36.1
   CPU-minutes) on commit `7d582ef`; run 0 on `e62233e` (90,628 runs, none failed).
-- The committed record: [runs.csv](runs.csv) (one row per run), [decision.json](decision.json) and
-  [RUNLOG.jsonl](RUNLOG.jsonl).
-- Every number it produces is SCOUTING (the reference engine, placeholder costs), not NautilusTrader.
+- Status 2026-12-07: **amendment R3 built, amendment run 1 pending.** QA finding Q6 showed that a ladder buy, a
+  target-weight order filled at the next open, could sell a coin or spend more than its piece. The owner decided
+  that a buy spends dollars and never sells, and approved the engine change and a rerun the same day. PLAN.md
+  section 12, amendment R3: every buy is a dollar order (`lab/runner/dollars.py`), with new checks on every run
+  (TESTING.md #91-#93). Amendment run 1 reads the catalog R3 pins (snapshot `6914f1d7a5c206c8`) and the measured
+  costs now in `config/costs.yaml`, so it differs from run 0 in both the order type and the costs. A1 for run 1:
+  26.0-28.9 CPU-minutes. Run 0's results above stay on record, unchanged. Validate-window looks used: 0.
+- The committed record: run 0's [runs.csv](runs.csv) (one row per run), [decision.json](decision.json) and
+  [RUNLOG.jsonl](RUNLOG.jsonl) (every run's lines). Amendment run k's tracked copies go to `run<k>/` in this folder.
+- Every number it produces is SCOUTING (a reference engine; run 0 on placeholder costs, run 1 on the measured
+  costs), not NautilusTrader.

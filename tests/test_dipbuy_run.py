@@ -24,13 +24,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from test_dipbuy import make_pool
+from test_dipbuy import check_money, make_pool, same_as_one_pass
 from test_portfolio import edit_steady_entry, set_steady_budget
 
 from lab.config import CONFIG_DIR
 from lab.data import catalog
 from lab.data.panel import load_panel
 from lab.runner import dipbuy as DB
+from lab.runner import dollars as DL
 from lab.runner import holdmix as H
 from lab.runner import portfolio as pf
 from lab.runner import protect as P
@@ -178,6 +179,12 @@ def test_the_plan_s_counts_and_grids_are_pinned():
         2.0,
     )
     assert R.BARS_SHA256 == "08f5ca2ca56dbba2526673bcf3515e25ca6d097da4c91b6c08e492ae21b3cd1e"
+    # amendment R3 (2026-12-07): the catalog of amendment runs, built by the lead on d453adb
+    assert R.SNAPSHOT_ID_R3 == "6914f1d7a5c206c8"
+    assert R.BARS_SHA256_R3 == "c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9"
+    assert R.snapshot_pins(0)["bars_sha256"] == R.BARS_SHA256 and not R.snapshot_pins(0)["id_enforced"]
+    assert R.snapshot_pins(1) == R.snapshot_pins(2) and R.snapshot_pins(2)["id_enforced"]
+    assert R.TRACKED_FILES == ("decision.json", "runs.csv")
     assert R.PANEL_HASHES == {
         "KRAKEN": "355aabe22c8a9a8173db6bd954cb7a8c43dd65b2211c04bfe21f509a4572ebc6",
         "BINANCE": "2c1a42572f08935523f6edf284edf3bd44d8d8f5bc2293a36693f3aeb6c57587",
@@ -191,8 +198,9 @@ def test_the_plan_s_counts_and_grids_are_pinned():
 
 def test_the_hashed_files_and_the_config_hash_move_with_them(tmp_path):
     paths = R.frozen_paths()
-    for listed in (  # section 10's list
+    for listed in (  # section 10's list, and amendment R3's engine
         "lab/runner/dipbuy.py",
+        "lab/runner/dollars.py",
         "lab/runner/protect.py",
         "lab/runner/portfolio.py",
         "lab/runner/holdmix.py",
@@ -235,6 +243,9 @@ def test_the_hashed_files_and_the_config_hash_move_with_them(tmp_path):
     assert pinned["high_days"] == 365 and pinned["dca"] == {"pieces": 12, "days": 30}
     assert len(pinned["windows"]["KRAKEN"]) == 49 and len(pinned["windows"]["BINANCE"]) == 41
     assert pinned["readings"] == R.jsonable(DB.READINGS_PINNED) and pinned["book_check_every"] == 9
+    assert (pinned["snapshot_id"], pinned["snapshot_id_r3"]) == ("1746a21b75683e76", "6914f1d7a5c206c8")
+    assert pinned["bars_sha256_r3"] == R.BARS_SHA256_R3 and pinned["bars_sha256"] == R.BARS_SHA256
+    assert R.config_hash({**hashes, "lab/runner/dollars.py": "0" * 64}) != base
 
 
 def test_amendment_rows_are_read_from_section_12_s_list_only():
@@ -497,6 +508,223 @@ def test_a_real_amendment_needs_its_plan_row(tmp_path, monkeypatch, clean_git, c
     assert "bars hash" in capsys.readouterr().err  # the next guard
 
 
+def _run_0_folder_gone(out: Path) -> dict[str, bytes]:
+    """A dry run 0 whose results folder is then removed, as on a machine without run 0's results: its RUNLOG lines
+    and tracked copies stay. Returns the tracked copies' bytes."""
+    assert R.main(dry(out)) == 0
+    shutil.rmtree(out / "run0")
+    return {name: (out / "tracked" / name).read_bytes() for name in R.TRACKED_FILES}
+
+
+def test_an_amendment_run_reads_run_0_from_the_runlog_when_its_folder_is_gone(tmp_path, monkeypatch, tiny):
+    """INTERPRETATIONS["previous_run"] and ["tracked_copies"]: with no run0/start.json, run 0 is read from the RUNLOG
+    (its start line and its 'complete' line) and its tracked copies; amendment run 1 never writes into run0/ or over
+    run 0's tracked copies, and writes its own to tracked/run1/."""
+    out = tmp_path / "dry"
+    copies = _run_0_folder_gone(out)
+    log = out / "tracked" / "RUNLOG.jsonl"
+    lines = runlog(log)
+    assert R.main(dry(out, "--amendment", "1")) == 0
+    assert not (out / "run0").exists()
+    for name, data in copies.items():
+        assert (out / "tracked" / name).read_bytes() == data, name
+    run1 = out / "tracked" / "run1"
+    assert sorted(p.name for p in run1.iterdir()) == ["decision.json", "runs.csv"]
+    assert (run1 / "decision.json").read_bytes() == (out / "run1" / "decision.json").read_bytes()
+    assert (run1 / "runs.csv").read_bytes() == copies["runs.csv"]  # the same code, data and seed as run 0's
+    assert read_json(run1 / "decision.json")["run"] == 1
+    start = read_json(out / "run1" / "start.json")
+    assert start["earlier_runs"] == [
+        {
+            "run": 0,
+            "read_from": "RUNLOG",
+            "runlog": {"start": lines[0], "complete": lines[1]},
+            "tracked_dir": str(out / "tracked"),
+            "tracked_sha256": {name: hashlib.sha256(data).hexdigest() for name, data in copies.items()},
+        }
+    ]
+    assert start["tracked_copies_dir"] == str(run1)
+    assert start["snapshot_pins"] == {
+        "run0": {"by": "section 3", "snapshot_id": R.SNAPSHOT_ID, "bars_sha256": R.BARS_SHA256, "id_enforced": False},
+        "amendment_runs": {
+            "by": "amendment R3",
+            "snapshot_id": "6914f1d7a5c206c8",
+            "bars_sha256": "c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9",
+            "id_enforced": True,
+        },
+        "this_run": R.snapshot_pins(1),
+    }
+    assert start["snapshot"]["plan_snapshot_id"] == "6914f1d7a5c206c8"
+    after = runlog(log)
+    assert after[:2] == lines and [(e["run"], e.get("event")) for e in after[2:]] == [(1, None), (1, "complete")]
+    assert after[2]["fast"] is True and lines[0]["fast"] is True
+    # amendment run 2 reads run 0 from the RUNLOG and run 1 from its start.json, and writes to tracked/run2/
+    before1 = tree(run1)
+    assert R.main(dry(out, "--amendment", "2")) == 0
+    earlier = read_json(out / "run2" / "start.json")["earlier_runs"]
+    assert [(e["run"], e["read_from"]) for e in earlier] == [(0, "RUNLOG"), (1, "start.json")]
+    assert earlier[1]["tracked_sha256"] == {name: before1[name] for name in R.TRACKED_FILES}
+    assert tree(run1) == before1 and (out / "tracked" / "run2" / "runs.csv").is_file()
+    for name, data in copies.items():
+        assert (out / "tracked" / name).read_bytes() == data, name
+
+
+def test_a_run_read_from_the_runlog_must_be_one_complete_run_of_the_same_kind_with_its_copies(
+    tmp_path, monkeypatch, capsys, tiny
+):
+    monkeypatch.setattr(R, "PLAN_GRID", TINY)  # a broken guard below must not start the plan's 90,628 runs
+    out = tmp_path / "dry"
+    copies = _run_0_folder_gone(out)
+    log = out / "tracked" / "RUNLOG.jsonl"
+    start_line, done = runlog(log)
+    absent = "holds no single start line and 'complete' line of synthetic run 0"
+
+    def write(*lines):
+        log.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in lines))
+
+    for lines, message in (
+        ((start_line,), absent),
+        ((start_line, {**done, "event": "stop rule 5"}), absent),
+        ((start_line, {**done, "event": "crashed"}), absent),
+        ((start_line, start_line, done), absent),
+        ((start_line, done, done), absent),
+        (({**start_line, "data": "real"}, {**done, "data": "real"}), absent),
+        (({**start_line, "run": 5}, {**done, "run": 5}), absent),
+        (({**start_line, "script": "other.py"}, {**done, "script": "other.py"}), absent),
+        ((), absent),
+        (({**start_line, "fast": False}, done), "run 0 was a synthetic run (fast False); this one is synthetic (fast True)"),
+        (({k: v for k, v in start_line.items() if k != "fast"}, done), "(fast False); this one is synthetic (fast True)"),
+    ):
+        write(*lines)
+        assert R.main(dry(out, "--amendment", "1")) == 2, lines
+        assert message in capsys.readouterr().err, lines
+        assert not (out / "run1").exists() and not (out / "run0").exists()
+    write(start_line, done)
+    for missing in (("runs.csv",), ("decision.json", "runs.csv")):
+        for name in missing:
+            (out / "tracked" / name).unlink()
+        assert R.main(dry(out, "--amendment", "1")) == 2
+        err = capsys.readouterr().err
+        assert f"its tracked {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not in" in err, err
+        for name in missing:
+            (out / "tracked" / name).write_bytes(copies[name])
+    # a start line without 'fast' (run 0's real line has none) is a full run: a full amendment run continues it
+    write({k: v for k, v in start_line.items() if k != "fast"}, done)
+    assert R.main(dry(out, "--amendment", "1", fast=False)) == 0
+    assert read_json(out / "run1" / "start.json")["earlier_runs"][0]["read_from"] == "RUNLOG"
+
+
+def test_an_earlier_run_s_tracked_copies_that_change_during_the_run_stop_it(tmp_path, monkeypatch, tiny):
+    out = tmp_path / "dry"
+    _run_0_folder_gone(out)
+    real_study = R.study
+
+    def touching(args, g, start, run_dir, summary):
+        results = real_study(args, g, start, run_dir, summary)
+        (out / "tracked" / "runs.csv").write_text("run_id\n")
+        return results
+
+    monkeypatch.setattr(R, "study", touching)
+    assert R.main(dry(out, "--amendment", "1")) == 3
+    summary = read_json(out / "run1" / "summary.json")
+    assert summary["stop"]["rule"] == "5" and "run 0's tracked copies changed during the run" in summary["status"]
+    assert not (out / "tracked" / "run1").exists() and not (out / "run1" / "decision.json").exists()
+
+
+def _real_run_0(here: Path) -> list[dict]:
+    """Stand-ins for run 0's records as the repo holds them (TESTING.md #48): its two RUNLOG lines (a real run 0's
+    start line has no 'fast' key) and its tracked copies (any bytes)."""
+    here.mkdir(parents=True)
+    lines = [
+        {
+            "commit": "e" * 40,
+            "config_hash": "0" * 64,
+            "data": "real",
+            "dirty": False,
+            "out_dir": "results/buy-the-dip",
+            "run": 0,
+            "script": "run.py",
+            "snapshot_id": R.SNAPSHOT_ID,
+            "utc": "2026-11-24T18:08:49+00:00",
+        },
+        {"data": "real", "event": "complete", "run": 0, "script": "run.py", "utc": "2026-11-24T18:21:53+00:00"},
+    ]
+    for line in lines:
+        R.append_runlog(here / "RUNLOG.jsonl", line)
+    (here / "decision.json").write_text('{"run": 0}\n')
+    (here / "runs.csv").write_text("run_id,status\n1:KRAKEN:1x:0,ok\n")
+    return lines
+
+
+def test_a_real_amendment_run_reads_r3_s_catalog_and_never_touches_run_0_s_records(
+    tmp_path, monkeypatch, clean_git, capsys, tiny
+):
+    """Amendment R3's pins: a real amendment run refuses run 0's catalog (bars hash) and a catalog with R3's bars hash
+    but another snapshot id; with R3's pins it starts, and section 3's panel hashes are still enforced (synthetic bars,
+    on purpose, stop it); with the panel hashes the synthetic panels' it completes, its tracked copies in run1/ and run
+    0's RUNLOG lines and tracked copies untouched, and run0/ never written."""
+    monkeypatch.setattr(R, "PLAN_GRID", TINY)
+    _stub_timing(monkeypatch)
+    plan = tmp_path / "PLAN.md"
+    plan.write_text("**Amendments:**\n- **Amendment run 1 (2026-12-07): amendment R3, dollar buys**\n## 13. x\n")
+    monkeypatch.setattr(R, "PLAN", plan)
+    out, cat, here = real_folders(monkeypatch, tmp_path / "a")
+    lines = _real_run_0(here)
+    before = tree(here)
+    for bars_hash, snapshot_id, message in (
+        (R.BARS_SHA256, R.SNAPSHOT_ID, f"is not {R.BARS_SHA256_R3} (PLAN.md amendment R3, stop rule 2)"),
+        ("0" * 64, R.SNAPSHOT_ID_R3, f"is not {R.BARS_SHA256_R3}"),
+        (R.BARS_SHA256_R3, R.SNAPSHOT_ID, "snapshot id '1746a21b75683e76' is not 6914f1d7a5c206c8 (PLAN.md amendment R3"),
+        (R.BARS_SHA256_R3, "", "names no snapshot_id"),
+    ):
+        write_snapshot(cat, bars_hash=bars_hash, snapshot_id=snapshot_id)
+        assert R.main(real_args(out, cat, "--amendment", "1")) == 2
+        assert message in capsys.readouterr().err
+        assert not out.exists() and tree(here) == before
+    write_snapshot(cat, bars_hash=R.BARS_SHA256_R3, snapshot_id=R.SNAPSHOT_ID_R3)
+    monkeypatch.setattr(catalog, "load_bars", R.synthetic_bar_loader(SEED))  # on purpose: other bars
+    assert R.main(real_args(out, cat, "--amendment", "1")) == 3
+    summary = read_json(out / "run1" / "summary.json")
+    assert summary["stop"]["rule"] == "2" and "KRAKEN: panel hash" in summary["status"]
+    start = read_json(out / "run1" / "start.json")
+    assert start["snapshot"] == {
+        "snapshot_id": "6914f1d7a5c206c8",
+        "bars_content_sha256": R.BARS_SHA256_R3,
+        "plan_snapshot_id": "6914f1d7a5c206c8",
+        "plan_bars_sha256": R.BARS_SHA256_R3,
+        "pinned_by": "amendment R3",
+    }
+    assert start["snapshot_pins"]["run0"]["bars_sha256"] == R.BARS_SHA256  # run 0's pins stay recorded
+    assert start["earlier_runs"][0]["read_from"] == "RUNLOG"
+    assert start["earlier_runs"][0]["runlog"] == {"start": lines[0], "complete": lines[1]}
+    assert not (out / "run0").exists() and not (here / "run1").exists()
+    assert {n: tree(here)[n] for n in R.TRACKED_FILES} == {n: before[n] for n in R.TRACKED_FILES}
+    # section 3's panel hashes put to the synthetic panels': the run completes
+    for source, panel in panels(SEED).items():
+        monkeypatch.setitem(R.PANEL_HASHES, source, panel_hash(panel))
+    out, cat, here = real_folders(monkeypatch, tmp_path / "b")
+    lines = _real_run_0(here)
+    before = tree(here)
+    write_snapshot(cat, bars_hash=R.BARS_SHA256_R3, snapshot_id=R.SNAPSHOT_ID_R3)
+    assert R.main(real_args(out, cat, "--amendment", "1")) == 0
+    after = tree(here)
+    assert sorted(after) == ["RUNLOG.jsonl", "decision.json", "run1/decision.json", "run1/runs.csv", "runs.csv"]
+    assert {n: after[n] for n in R.TRACKED_FILES} == {n: before[n] for n in R.TRACKED_FILES}
+    assert (here / "run1" / "decision.json").read_bytes() == (out / "run1" / "decision.json").read_bytes()
+    assert sorted(p.name for p in out.iterdir()) == ["run1"]
+    log = runlog(here / "RUNLOG.jsonl")
+    assert log[:2] == lines
+    assert {k: log[2][k] for k in ("run", "data", "fast", "snapshot_id")} == {
+        "run": 1,
+        "data": "real",
+        "fast": False,
+        "snapshot_id": "6914f1d7a5c206c8",
+    }
+    assert log[3]["event"] == "complete" and len(log) == 4
+    assert R.main(real_args(out, cat, "--amendment", "1")) == 2  # run 1 runs once
+    assert "run1" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("old", "new", "msg"),
     [
@@ -545,6 +773,13 @@ def test_the_catalog_snapshot_is_checked_before_any_bar(tmp_path, monkeypatch, c
     assert "names no snapshot_id" in capsys.readouterr().err
     assert not out.exists()
     assert R.read_snapshot(cat.parent / "x", synthetic=True)["plan_snapshot_id"] == "1746a21b75683e76"
+    assert R.read_snapshot(cat.parent / "x", synthetic=True, k=1) == {
+        "snapshot_id": "synthetic",
+        "bars_content_sha256": "synthetic",
+        "plan_snapshot_id": "6914f1d7a5c206c8",
+        "plan_bars_sha256": "c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9",
+        "pinned_by": "amendment R3",
+    }
     write_snapshot(cat, snapshot_id="other-id")
     assert R.read_snapshot(cat, synthetic=False) == {
         "snapshot_id": "other-id",
@@ -811,15 +1046,18 @@ def test_each_run_check_stops_the_run(tmp_path, monkeypatch, tiny, target, messa
 
 
 def test_the_accounting_runs_on_every_9th_run_and_its_failure_stops_the_run(tmp_path, monkeypatch):
+    """Section 10's book of coin units and cash, for both kinds of order since R3 (``dollars.check_book``; never
+    ``protect.check_book``, which knows target orders only)."""
     _stub_timing(monkeypatch)
     calls = []
-    real = P.check_book
+    real = DL.check_book
 
     def counting(result, bars, costs, tol=1e-12):
         calls.append(result.attrs["kind"])
         return real(result, bars, costs, tol)
 
-    monkeypatch.setattr(P, "check_book", counting)
+    monkeypatch.setattr(DL, "check_book", counting)
+    monkeypatch.setattr(P, "check_book", lambda *a, **k: pytest.fail("protect.check_book reads target orders only"))
     many = R.Grid(settings=FAST.settings, starts=((0.0, 0.5),), windows={"KRAKEN": (0,), "BINANCE": (48,)})
     monkeypatch.setattr(R, "FAST", many)
     assert R.main(dry(tmp_path / "a")) == 0
@@ -829,9 +1067,76 @@ def test_the_accounting_runs_on_every_9th_run_and_its_failure_stops_the_run(tmp_
     def broken(*args, **kwargs):
         raise DB.ConsistencyError("the return or value on row 4 differs from the book")
 
-    monkeypatch.setattr(P, "check_book", broken)
+    monkeypatch.setattr(DL, "check_book", broken)
     assert R.main(dry(tmp_path / "b")) == 3
     assert "differs from the book" in _stopped(tmp_path / "b")["status"]
+
+
+def test_r3_s_dollar_checks_run_on_every_run_and_each_failure_stops_the_run(tmp_path, monkeypatch, tiny):
+    """Amendment R3's stop-rule-5 checks (``dollars.check_dollars``) on every run of the grid, the timing's too; a
+    failing check stops the run, and so does a fill log that sells, a leg's units off by 1e-9 or a USDC change other
+    than the order's USD (the engine's own outputs broken on purpose)."""
+    monkeypatch.setattr(R, "TIMING_REPS_FAST", 1)
+    calls = []
+    real = DL.check_dollars
+
+    def counting(result, bars, costs, tol=DL.USDC_TOL):
+        calls.append(result.attrs["kind"])
+        return real(result, bars, costs, tol)
+
+    monkeypatch.setattr(DL, "check_dollars", counting)
+    out = tmp_path / "a"
+    assert R.main(dry(out)) == 0
+    runs = len(pd.read_parquet(out / "run0" / "runs.parquet"))
+    assert runs == 12 and len(calls) == runs + 4  # the grid's runs, and the timing's hold, dip, dca and lump
+    assert sorted(set(calls)) == ["dca", "dip", "hold", "lump"]
+    monkeypatch.setattr(DL, "check_dollars", real)
+    _stub_timing(monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise DB.ConsistencyError("row 3: a dollar leg of BTC sells")
+
+    monkeypatch.setattr(DL, "check_dollars", broken)
+    assert R.main(dry(tmp_path / "b")) == 3
+    assert "a dollar leg of BTC sells" in _stopped(tmp_path / "b")["status"]
+    monkeypatch.setattr(DL, "check_dollars", real)
+
+    real_fills = DL._fills
+
+    def selling(bars, o, wallet):
+        fills = real_fills(bars, o, wallet)
+        if len(fills):
+            fills.loc[fills.index[0], "side"] = "sell"
+        return fills
+
+    def heavy(bars, o, wallet):
+        fills = real_fills(bars, o, wallet)
+        fills["units"] = fills["units"] * (1.0 + 1e-9)
+        return fills
+
+    for name, broken_fills, message in (
+        ("sell", selling, "sells"),
+        ("units", heavy, "units are not (usd - cost) / price"),
+    ):
+        monkeypatch.setattr(DL, "_fills", broken_fills)
+        assert R.main(dry(tmp_path / name)) == 3
+        assert message in _stopped(tmp_path / name)["status"]
+    monkeypatch.setattr(DL, "_fills", real_fills)
+
+    real_dollars = DL.Wallet._dollars
+
+    def leaky(self, order, t, g, drift):  # the coins get their units, but the USDC keeps 0.1% of the wallet too many
+        out = real_dollars(self, order, t, g, drift)
+        if out is None:
+            return out
+        growth, turnover, k = out
+        extra = 0.001 * drift
+        self.w = [w * growth / (growth + extra) for w in self.w]
+        return growth + extra, turnover, k
+
+    monkeypatch.setattr(DL.Wallet, "_dollars", leaky)
+    assert R.main(dry(tmp_path / "cash")) == 3
+    assert "the USDC fell by" in _stopped(tmp_path / "cash")["status"]
 
 
 def test_a_failing_fee_check_stops_the_run(tmp_path, monkeypatch, tiny):
@@ -1179,6 +1484,14 @@ def test_every_run_is_logged_and_every_9th_run_is_rerun_from_scratch(decided):
             dip = runs[runs["run_id"] == row.run_id.replace(f":{row.kind}:", ":dip:")].iloc[0]
             p["total"] = dip["ordered_usd"]
         res = DB.dip_buy(p, piece, costs[row.cost], sig if row.kind == "dip" else None)
+        # R3: the independent one-pass engine of test_dipbuy (coin units and USDC cash, every order decided there)
+        # gives every order, its legs' USD, every return and weight, and the amounts sent, kept, capped, blocked
+        # and not filled; the book of both kinds of order and R3's dollar checks hold
+        want = same_as_one_pass(res, piece, p, costs[row.cost], sig if row.kind == "dip" else None)
+        check_money(res, piece, costs[row.cost])
+        assert row.v_end == pytest.approx(5000.0 * np.prod(1.0 + np.asarray(want["ret"])), rel=1e-12, abs=0)
+        for key in ("sent", "kept", "capped", "blocked", "unfilled"):
+            assert getattr(row, f"{key}_usd") == pytest.approx(want[key], rel=1e-9, abs=1e-9), (row.run_id, key)
         return res, DB.run_measures(res, costs[row.cost], sig if row.kind == "dip" else None)
 
     for i, row in enumerate(runs.itertuples(index=False)):
@@ -1209,8 +1522,10 @@ def test_runs_csv_has_one_row_per_run_and_no_sharpe_or_value_column(decided):
     assert list(csv.columns) == list(R.CSV_COLUMNS) and len(csv) == len(runs) == 208
     assert not set(R.FORBIDDEN_CSV) & set(csv.columns) and "sharpe" not in " ".join(csv.columns).lower()
     assert csv["run_id"].tolist() == runs["run_id"].tolist()
-    for col in ("F", "delta", "G", "T_dca", "T_lump", "T_hold", "orders"):
+    for col in ("F", "delta", "G", "T_dca", "T_lump", "T_hold", "orders", "sent_usd", "kept_usd"):
         np.testing.assert_allclose(csv[col].to_numpy(dtype=float), runs[col].to_numpy(dtype=float), rtol=1e-5)
+    cols = list(csv.columns)  # R3: the USD of legs too small to pay their own cost, next to what was sent
+    assert cols[cols.index("sent_usd") + 1] == "kept_usd" and cols.index("kept_usd") + 1 == cols.index("capped_usd")
 
 
 def _my_d1(pool: pd.DataFrame):
