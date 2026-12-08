@@ -591,5 +591,8 @@ from its riskiest end after D3's numbers, as AGENTS.md allows.
 | R3 build | 2026-12-07 | `quant-researcher` | No market data: synthetic bars and hand-built paths only (TESTING.md #91-#93; R3) |
 | R3 review | 2026-12-08 | two reviewers, a fixer | No market data: the code, the tests and synthetic dry runs (TESTING.md #94) |
 | R3 fix check | 2026-12-08 | a fix checker, a fixer | No market data: the code, the tests and synthetic dry runs (TESTING.md #95) |
+| Run 1 | 2026-12-08 | the lead | Amendment run 1 (R3's dollar buys, the measured costs): the train years (Kraken and Binance daily bars, 2017-2022), snapshot `6914f1d7a5c206c8`, commit `c7cd497`: 90,628 runs, none failed; default (0.30, 0.10, 0.25, 1.00), NOT ROBUST (`run1/RESULTS.md`). No validate or test bar |
+| Run 1 audit | 2026-12-08 | `backtest-auditor`, a fact-checker | The train years only: all 90,628 runs rebuilt with the auditor's own ladder, twins and dollar wallet, and rerun with the lab's engine against the auditor's book; D1-D3 recomputed; 300 tamper-the-future cases; the draft checked claim by claim (`run1/AUDIT.md`: PASS for the run and its decision; the write-up sent back for findings 1-5). No validate or test bar |
+| Run 1 write-up fix | 2026-12-08 | `quant-researcher` | The train years only: run 1's tables, and all 90,628 runs rerun with the lab's engine (panels through `run.py`'s guarded loader, last close 2023-01-01; each run checked against `runs.parquet`) to count the buy fills past the caps, the kept legs and the Q14 legs for `run1/RESULTS.md`'s revision. No validate or test bar |
 
 **Validate-window looks used for buy-the-dip: 0.**
