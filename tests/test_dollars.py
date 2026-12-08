@@ -205,11 +205,25 @@ SEPARATE_IN_WAIT = (  # 'separate': the first buy-back (close 10) falls inside t
     brake("A", 0.05, "rebound+5", "separate"),
     0.5,
 )
+SEPARATE_WAIT_LAST = (  # 'separate': the buy-back at close 15 falls on the last close of the 15-day wait from 1 (#95)
+    random_panel(60, 21, (0.09, 0.09), (0.04, 0.04)),
+    tool((0.15, 0.15), LIMITS, band=0.02, wait=15),
+    brake("A", 0.05, "rebound0", "separate"),
+    0.5,
+)
+SEPARATE_WAIT_ENDS = (  # 'separate': the buy-back at close 48 falls on the first close the 15-day wait from 33 is over
+    random_panel(60, 1, (0.09, 0.09), (0.04, 0.04)),
+    tool((0.15, 0.15), LIMITS, band=0.02, wait=15),
+    brake("A", 0.05, "rebound0", "separate"),
+    0.5,
+)
 
 
 @given(case=cases(), costs=st.sampled_from([ZERO, COSTS, COSTS_2X]))
 @example(case=BUSY_B, costs=COSTS)
 @example(case=SEPARATE_IN_WAIT, costs=COSTS)
+@example(case=SEPARATE_WAIT_LAST, costs=ZERO)
+@example(case=SEPARATE_WAIT_ENDS, costs=ZERO)
 def test_the_overlay_equals_protect_s_bit_for_bit_with_and_without_a_brake(case, costs):
     panel, tp, bp, f = case
     for brk in (None, bp):
@@ -237,6 +251,39 @@ def test_a_separate_buy_back_inside_the_tool_s_wait_is_flagged_as_protect_flags_
     orders = ref.attrs["orders"].tolist()
     assert ref.attrs["buybacks"].tolist() == [10, 91]
     assert [bool(ref.attrs["in_wait"][orders.index(b)]) for b in (10, 91)] == [True, False]
+    same(res, ref)
+    for key in ("buybacks", "buyback_due", "buyback_held", "reasons", "in_wait", "order_targets"):
+        assert np.asarray(res.attrs[key]).tobytes() == np.asarray(ref.attrs[key]).tobytes(), key
+
+
+@pytest.mark.parametrize("costs", [ZERO, COSTS])
+@pytest.mark.parametrize(
+    ("case", "buybacks", "flags", "start", "edge"),
+    [
+        (SEPARATE_WAIT_LAST, [15], [True], 1, 15),
+        (SEPARATE_WAIT_ENDS, [10, 33, 48], [True, False, False], 33, 48),
+    ],
+    ids=["last-close-inside-the-wait", "first-close-after-the-wait"],
+)
+def test_a_separate_buy_back_at_either_edge_of_the_tool_s_wait_is_flagged_as_protect_flags_it(
+    case, buybacks, flags, start, edge, costs
+):
+    """The edges of the wait under 'separate'. The tool's 15-day wait starts at close ``start`` (a band order or a
+    buy-back; only stops come between), and a buy-back falls on close ``edge``: the last close inside the wait (close
+    15, 14 days after the band order at 1: flagged True) or the first close after it (close 48, exactly 15 days after
+    the buy-back at 33: flagged False). The copy must flag each as protect does: one that reads the wait one close
+    early or one close late flags one of them wrongly (#95, fix check finding C-1; before, only some hypothesis draws
+    reached these edges)."""
+    panel, tp, bp, f = case
+    res, ref = _overlay_pair(panel, tp, bp, f, costs)
+    orders, reasons = ref.attrs["orders"].tolist(), ref.attrs["reasons"].tolist()
+    assert ref.attrs["buybacks"].tolist() == buybacks
+    assert [bool(ref.attrs["in_wait"][orders.index(b)]) for b in buybacks] == flags
+    assert reasons[orders.index(start)] in ("band", "buyback")
+    assert all(reasons[i] == "stop" for i, t in enumerate(orders) if start < t < edge)
+    wait, times = pd.Timedelta(days=15), panel.index
+    assert times[edge - 1] - times[start] < wait <= times[edge + 1] - times[start]
+    assert (times[edge] - times[start] < wait) is flags[buybacks.index(edge)]
     same(res, ref)
     for key in ("buybacks", "buyback_due", "buyback_held", "reasons", "in_wait", "order_targets"):
         assert np.asarray(res.attrs[key]).tobytes() == np.asarray(ref.attrs[key]).tobytes(), key

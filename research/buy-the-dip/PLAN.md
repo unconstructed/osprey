@@ -465,13 +465,16 @@ for this study.
     in every start record.
   - **Run 0 stays on record.** Its RUNLOG lines, its tracked `decision.json` and `runs.csv` in this folder,
     `RESULTS.md` and `AUDIT.md` are not changed. Its results folder (`results/buy-the-dip/run0/`) is not on every
-    machine, so an amendment run whose previous run has no `start.json` reads that run from the RUNLOG (exactly one
-    start line and one ending line, the same data; the ending is 'complete', 'stop rule N' or 'crashed', since stop
-    rules 5 and 6 rerun a stopped or crashed run) and requires a complete run's tracked copies; when `start.json`
-    exists, any RUNLOG start line of that run must agree with it (data and `--fast`). The start record keeps where
-    each earlier run was read from, its ending, its RUNLOG lines and its copies' SHA-256, and the run stops if the
-    copies change while it runs. (The endings other than 'complete' and the agreement check were added in the
-    review of the R3 build, 2026-12-08, before run 1: TESTING.md #94.) Amendment run k writes its
+    machine, so an amendment run whose previous run has no `start.json` reads that run from the RUNLOG. Either way,
+    with or without `start.json`, the RUNLOG must hold exactly one start line and one ending line of each earlier
+    run, with the same data (the ending is 'complete', 'stop rule N' or 'crashed', since stop rules 5 and 6 rerun a
+    stopped or crashed run), and a complete run's tracked copies must exist. So a run with a start line and no ending
+    line (still running, or killed before it could write one) is refused until its ending is recorded. When
+    `start.json` exists, any RUNLOG start line of that run must also agree with it (data and `--fast`). The start
+    record keeps where each earlier run was read from, its ending, its RUNLOG lines and its copies' SHA-256, and the
+    run stops if the copies change while it runs. (The endings other than 'complete' and the agreement check were
+    added in the review of the R3 build, 2026-12-08, before run 1: TESTING.md #94. The one reading for both routes
+    was added in the fix check of that review, 2026-12-08, before run 1: TESTING.md #95.) Amendment run k writes its
     tracked copies to `research/buy-the-dip/run<k>/`, never over run 0's, and no run writes into `run0/`.
   - Validate-window looks used: 0.
 - **A1 for run 1 (2026-12-07, on the R3 build, before run 1; synthetic bars only): 26.0 to 28.9 CPU-minutes, under
@@ -586,5 +589,6 @@ from its riskiest end after D3's numbers, as AGENTS.md allows.
 | Data | 2026-12-07 | the lead | The catalog rebuilt for amendment runs (snapshot `6914f1d7a5c206c8`, `reports/data/2026-12-07-6914f1d7a5c206c8.md`); the lead checked that `load_panel`'s train panels (last close 2023-01-01) give section 3's panel hashes and row counts. No buy-the-dip run |
 | R3 build | 2026-12-07 | `quant-researcher` | No market data: synthetic bars and hand-built paths only (TESTING.md #91-#93; R3) |
 | R3 review | 2026-12-08 | two reviewers, a fixer | No market data: the code, the tests and synthetic dry runs (TESTING.md #94) |
+| R3 fix check | 2026-12-08 | a fix checker, a fixer | No market data: the code, the tests and synthetic dry runs (TESTING.md #95) |
 
 **Validate-window looks used for buy-the-dip: 0.**

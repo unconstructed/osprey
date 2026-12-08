@@ -21,9 +21,10 @@ which no later run writes.
 Start guards, all before anything is written (exit 2): a real run uses the pinned folders only (``--out-dir``
 results/buy-the-dip, ``--config-dir`` unset or config/, ``--catalog-dir`` data/catalog) and a dry run never writes into
 results/buy-the-dip or anywhere in the repo; ``--fast`` is for dry runs only; run 0 refuses an earlier run folder (a
-real run 0: any results/buy-the-dip/) and ``--amendment k`` refuses unless 1 <= k <= 2, ``run<k-1>/start.json``
-exists (else, for a run whose folder is gone, the RUNLOG holds its start line and its 'complete' line and its tracked
-copies exist), ``run<k>/`` does not, every earlier run is the same kind of run and (real data) PLAN.md section 12's
+real run 0: any results/buy-the-dip/) and ``--amendment k`` refuses unless 1 <= k <= 2, the RUNLOG holds every
+earlier run's start line and its ending line ('complete', 'stop rule N' or 'crashed'), whether or not its
+``run<j>/start.json`` exists (which, when it does, must agree), a complete run's tracked copies exist, ``run<k>/``
+does not, every earlier run is the same kind of run and (real data) PLAN.md section 12's
 amendments list holds ``- **Amendment run k``; the RUNLOG must not hold this run number; a real run refuses a dirty git
 tree and a catalog whose bars hash is not the pinned one (run 0: section 3's; runs 1 and 2: amendment R3's bars hash
 and snapshot id); ``risk_limits("steady")`` must give exactly min_cash 0.20 and
@@ -138,16 +139,18 @@ INTERPRETATIONS = {
     "must be R3's c6745028... and its snapshot id R3's 6914f1d7a5c206c8 (both enforced, as R3 pins both); section 3's "
     "panel hashes and row counts are enforced for every run (the train panels did not change). Run 0's pins stay in "
     "the script and in every start record",
-    "previous_run": "--amendment k reads each earlier run j from run<j>/start.json when it exists; any RUNLOG start "
-    "line of run j must then say the same data and --fast (read as False when the line has no such key), else the "
-    "two records disagree and the run refuses. When start.json does not exist (run 0's results folder is not kept on "
-    "every machine), run j is read from the RUNLOG this run appends to: it must hold exactly one start line of run j "
-    "and exactly one event line for it, an ending ('complete', 'stop rule N' or 'crashed': stop rules 5 and 6 rerun "
-    "a stopped or crashed run as an amendment run, as start.json allows), both with this run's data (and --fast, as "
-    "above); a 'complete' run's tracked decision.json and runs.csv must exist (a run that ended otherwise reported "
-    "nothing). The start record keeps, for every earlier run, where it was read from, its ending event (None when no "
-    "single start line and ending line are in the RUNLOG), its RUNLOG lines and its tracked copies' SHA-256; at the "
-    "end of the run the copies are hashed again and must be unchanged (stop rule 5)",
+    "previous_run": "--amendment k reads each earlier run j from run<j>/start.json when it exists, else from the "
+    "RUNLOG (run 0's results folder is not kept on every machine), and holds both routes to one reading: the RUNLOG "
+    "this run appends to must hold exactly one start line of run j and exactly one event line for it, an ending "
+    "('complete', 'stop rule N' or 'crashed': stop rules 5 and 6 rerun a stopped or crashed run as an amendment run), "
+    "both with this run's data, and run j must be this run's kind (data and --fast, from start.json when it exists, "
+    "else from the RUNLOG start line, read as False when the line has no such key); a 'complete' run's tracked "
+    "decision.json and runs.csv must exist (a run that ended otherwise reported nothing). So a run with a start line "
+    "and no ending line (still running, or killed before it could write one) is refused with or without its "
+    "start.json, until its ending is recorded (#95, fix check finding C-2). When start.json exists, every RUNLOG start "
+    "line of run j must also say the same data and --fast, else the two records disagree and the run refuses. The "
+    "start record keeps, for every earlier run, where it was read from, its ending event, its RUNLOG lines and its "
+    "tracked copies' SHA-256; at the end of the run the copies are hashed again and must be unchanged (stop rule 5)",
     "tracked_copies": "Run 0's tracked decision.json and runs.csv are in this folder; amendment run k writes its own to "
     "run<k>/ in this folder (dry runs: <out>/tracked/run<k>/), so no run overwrites an earlier run's copies. The "
     "RUNLOG stays one file. No run writes into an earlier run's results folder",
@@ -563,9 +566,10 @@ def runlog_starts(log: Path, j: int) -> list[dict]:
 
 
 def check_earlier_runs(out: Path, k: int, data: str, fast: bool, synthetic: bool) -> list[dict]:
-    """Every earlier run exists and was the same kind of run (INTERPRETATIONS["same_kind_of_run"] and
-    ["previous_run"]): from ``run<j>/start.json`` when it exists, else from the RUNLOG and its tracked copies. Returns
-    what the start record keeps of each."""
+    """Every earlier run exists, ended and was the same kind of run (INTERPRETATIONS["same_kind_of_run"] and
+    ["previous_run"]): from ``run<j>/start.json`` when it exists, else from the RUNLOG; either way the RUNLOG must
+    record its start and its ending, and a complete run's tracked copies must exist. Returns what the start record
+    keeps of each."""
     log = runlog_path(out, synthetic)
     earlier = []
     for j in range(k):
@@ -588,12 +592,6 @@ def check_earlier_runs(out: Path, k: int, data: str, fast: bool, synthetic: bool
         elif lines is not None:
             seen = (data, bool(lines["start"].get("fast", False)))
             read_from = "RUNLOG"
-            missing = [n for n, h in copies_hashes(out, synthetic, j).items() if h is None]
-            if lines["end"]["event"] == "complete" and missing:
-                raise Refusal(
-                    f"--amendment {k}: run {j} is read from {log}, but its tracked {', '.join(missing)} "
-                    f"{'is' if len(missing) == 1 else 'are'} not in {copies_dir(out, synthetic, j)}"
-                )
         else:
             raise Refusal(
                 f"--amendment {k}: {path} does not exist, and {log} holds no single start line and ending line "
@@ -603,11 +601,24 @@ def check_earlier_runs(out: Path, k: int, data: str, fast: bool, synthetic: bool
             raise Refusal(
                 f"--amendment {k}: run {j} was a {seen[0]} run (fast {seen[1]}); this one is {data} (fast {fast})"
             )
+        if lines is None:  # start.json exists, and the RUNLOG does not record how run j ended (#95)
+            raise Refusal(
+                f"--amendment {k}: {path} exists, but {log} holds no single start line and ending line ('complete', "
+                f"'stop rule N' or 'crashed') of {data} run {j}: a run with no ending line is still running or was "
+                "killed before it could write one, and an amendment run continues an ended run only; a killed run "
+                "needs its ending recorded first, as a dated 'crashed' line (INTERPRETATIONS['previous_run'])"
+            )
+        missing = [n for n, h in copies_hashes(out, synthetic, j).items() if h is None]
+        if lines["end"]["event"] == "complete" and missing:
+            raise Refusal(
+                f"--amendment {k}: run {j} completed, but its tracked {', '.join(missing)} "
+                f"{'is' if len(missing) == 1 else 'are'} not in {copies_dir(out, synthetic, j)}"
+            )
         earlier.append(
             {
                 "run": j,
                 "read_from": read_from,
-                "event": None if lines is None else lines["end"]["event"],
+                "event": lines["end"]["event"],
                 "runlog": lines,
                 "tracked_dir": str(copies_dir(out, synthetic, j)),
                 "tracked_sha256": copies_hashes(out, synthetic, j),

@@ -495,6 +495,7 @@ def test_the_amendment_rules(tmp_path, monkeypatch, capsys, tiny):
 
 def test_a_real_amendment_needs_its_plan_row(tmp_path, monkeypatch, clean_git, capsys):
     out, cat, here = real_folders(monkeypatch, tmp_path)
+    _real_run_0(here)  # since #95 the RUNLOG must record each earlier run's start and ending, start.json or not
     (out / "run0").mkdir(parents=True)
     (out / "run0" / "start.json").write_text(json.dumps({"data": "real", "fast": False}))
     write_snapshot(cat, bars_hash="0" * 64)
@@ -506,14 +507,21 @@ def test_a_real_amendment_needs_its_plan_row(tmp_path, monkeypatch, clean_git, c
     plan.write_text("**Amendments:**\n- **Amendment run 1 (2026-12-01): a bug**\n## 13. x\n")
     assert R.main(real_args(out, cat, "--amendment", "1")) == 2
     assert "bars hash" in capsys.readouterr().err  # the next guard
-    # a start record of another kind of run is refused, with no RUNLOG line to compare it with (#94)
+    # a start record of another kind of run is refused, with no RUNLOG line to compare it with (#94): the kind is
+    # judged before the RUNLOG's record of the run (#95), so the start record's own data decides the message
+    log = here / "RUNLOG.jsonl"
+    log.rename(here / "RUNLOG.aside")
     (out / "run0" / "start.json").write_text(json.dumps({"data": "synthetic", "fast": False}))
     assert R.main(real_args(out, cat, "--amendment", "1")) == 2
     assert "run 0 was a synthetic run (fast False); this one is real (fast False)" in capsys.readouterr().err
     (out / "run0" / "start.json").write_text(json.dumps({"data": "real", "fast": False}))
+    (here / "RUNLOG.aside").rename(log)
     # amendment run 2 needs its own row: run 1's is not enough (#94)
     (out / "run1").mkdir()
     (out / "run1" / "start.json").write_text(json.dumps({"data": "real", "fast": False}))
+    for line in ({"data": "real", "fast": False, "run": 1, "script": "run.py", "utc": "u"},
+                 {"data": "real", "event": "crashed", "run": 1, "script": "run.py", "utc": "v"}):
+        R.append_runlog(log, line)
     assert R.main(real_args(out, cat, "--amendment", "2")) == 2
     assert "lists no '- **Amendment run 2' row" in capsys.readouterr().err
     plan.write_text(
@@ -751,6 +759,71 @@ def test_a_start_record_and_a_runlog_line_that_disagree_are_refused(tmp_path, mo
     assert not (out / "run1").exists()
     log.write_text(original)
     assert R.main(dry(out, "--amendment", "1")) == 0
+
+
+def _killed_run_0(out: Path) -> dict:
+    """A dry run 0 killed after its start (kill -9, or a container reset): its start record and RUNLOG start line,
+    a summary still at 'started', no ending line and no tracked copies. Returns its RUNLOG start line."""
+    assert R.main(dry(out)) == 0
+    log = out / "tracked" / "RUNLOG.jsonl"
+    start_line = runlog(log)[0]
+    assert "event" not in start_line and start_line["run"] == 0
+    log.write_text(json.dumps(start_line, sort_keys=True) + "\n")
+    summary = read_json(out / "run0" / "summary.json")
+    (out / "run0" / "summary.json").write_text(json.dumps({**summary, "status": "started"}))
+    for name in R.TRACKED_FILES:
+        (out / "tracked" / name).unlink()
+    return start_line
+
+
+def test_a_run_with_no_ending_line_is_refused_with_or_without_its_start_record(tmp_path, monkeypatch, capsys, tiny):
+    """INTERPRETATIONS["previous_run"], one reading for both routes (#95, fix check finding C-2): a run 0 whose RUNLOG
+    holds its start line and no ending line (still running, or killed) is refused whether or not run0/start.json
+    exists; with its ending recorded as a dated 'crashed' line it is read either way, and the start record keeps the
+    ending. With start.json the RUNLOG must still record the run, and a complete run's tracked copies must exist.
+    Before, with run0/ kept the killed run was accepted with ending None, and refused with run0/ gone."""
+    monkeypatch.setattr(R, "PLAN_GRID", TINY)  # a broken guard below must not start the plan's 90,628 runs
+    no_ending = "holds no single start line and ending line ('complete', 'stop rule N' or 'crashed') of synthetic run 0"
+    for gone in (False, True):
+        out = tmp_path / ("gone" if gone else "kept")
+        start_line = _killed_run_0(out)
+        if gone:
+            shutil.rmtree(out / "run0")
+        before = tree(out)
+        assert R.main(dry(out, "--amendment", "1")) == 2, gone
+        err = capsys.readouterr().err
+        assert no_ending in err, err
+        assert ("run0/start.json does not exist, and" in err) is gone, err
+        assert ("still running or was killed before it could write one" in err) is not gone, err
+        assert tree(out) == before and not (out / "run1").exists()
+        crashed = {"data": "synthetic", "event": "crashed", "run": 0, "script": "run.py", "utc": "2026-12-08T09:00:00"}
+        R.append_runlog(out / "tracked" / "RUNLOG.jsonl", crashed)
+        assert R.main(dry(out, "--amendment", "1")) == 0, gone
+        (entry,) = read_json(out / "run1" / "start.json")["earlier_runs"]
+        assert entry["read_from"] == ("RUNLOG" if gone else "start.json")
+        assert entry["event"] == "crashed" and entry["runlog"] == {"start": start_line, "end": crashed}
+    # with start.json: a RUNLOG that does not record run 0 at all is refused too
+    out = tmp_path / "unlogged"
+    assert R.main(dry(out)) == 0
+    log = out / "tracked" / "RUNLOG.jsonl"
+    lines = runlog(log)
+    log.write_text("")
+    assert R.main(dry(out, "--amendment", "1")) == 2
+    err = capsys.readouterr().err
+    assert no_ending in err and "still running or was killed" in err, err
+    assert not (out / "run1").exists()
+    # with start.json: a complete run's tracked copies must exist, as when it is read from the RUNLOG
+    log.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in lines))
+    copies = {name: (out / "tracked" / name).read_bytes() for name in R.TRACKED_FILES}
+    for name in R.TRACKED_FILES:
+        (out / "tracked" / name).unlink()
+        assert R.main(dry(out, "--amendment", "1")) == 2, name
+        err = capsys.readouterr().err
+        assert f"run 0 completed, but its tracked {name} is not in" in err, err
+        assert not (out / "run1").exists()
+        (out / "tracked" / name).write_bytes(copies[name])
+    assert R.main(dry(out, "--amendment", "1")) == 0
+    assert read_json(out / "run1" / "start.json")["earlier_runs"][0]["read_from"] == "start.json"
 
 
 def _real_run_0(here: Path) -> list[dict]:
@@ -1927,12 +2000,13 @@ def test_the_ladders_table_and_every_twin_s_total(decided):
 
 def test_every_record_carries_r3_s_label_and_run_0_s_label_is_kept(decided):
     """A run's start.json, summary.json and decision.json carry exactly dipbuy.LABEL, which names amendment R3 and the
-    measured costs, never run 0's placeholder costs (#94, review finding P-F2). LABEL_RUN_0 is the label run 0
-    recorded in its tracked decision.json, which R3 keeps as it is (amendment runs write theirs to run<k>/)."""
+    measured costs, never run 0's placeholder costs (#94, review finding P-F2). LABEL_RUN_0 is pinned to its literal
+    value, the label run 0 wrote into its tracked decision.json. The committed record itself is not read: no test
+    depends on what the repo has recorded (TESTING.md #48, #95); that amendment runs never write over run 0's copies
+    is pinned on stand-in folders (test_a_real_amendment_run_reads_r3_s_catalog_and_never_touches_run_0_s_records)."""
     got = _load(decided / "w2")
     assert R.LABEL is DB.LABEL
     assert got["start"]["label"] == got["summary"]["label"] == got["decision"]["label"] == DB.LABEL
     assert "(amendment R3)" in DB.LABEL and "costs as config/costs.yaml holds them" in DB.LABEL
     assert "placeholder" not in DB.LABEL and DB.LABEL != DB.LABEL_RUN_0
     assert DB.LABEL_RUN_0 == "SCOUTING, placeholder costs, train years 2017-2022, reference engine; claims no edge"
-    assert read_json(R.HERE / "decision.json")["label"] == DB.LABEL_RUN_0
