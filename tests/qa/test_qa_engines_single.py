@@ -176,11 +176,23 @@ def expected_dip_fills(bars: pd.DataFrame, p: dict) -> list[tuple[int, float]]:
     return fills
 
 
-def assert_dip_rule(res: pd.DataFrame, bars: pd.DataFrame, p: dict, atol: float) -> None:
+def assert_dip_rule(
+    res: pd.DataFrame, bars: pd.DataFrame, p: dict, atol: float, wallet: float | None = None
+) -> None:
+    """The fills are the rule's, at the rule's weights. With ``wallet`` (the Nautilus runner), each fill's weight may
+    also be off by two 1e-12-coin steps at its price, as a fraction of the wallet before it: the quantity rounded
+    down to 12 decimals and the one step ``_affordable`` holds back (#83 (a)). TESTING.md #97: at the ``scaled_up``
+    scenario's 12.1 million USD coin on an 11.77 USD wallet one step is 1.03e-6 of the wallet, above a fixed 1e-6."""
     want = expected_dip_fills(bars, p)
     assert fill_bars(res, bars) == [t for t, _ in want]
     log = res.attrs["trades"]
-    np.testing.assert_allclose(log["weight_after"].to_numpy(), [w for _, w in want], rtol=1e-12, atol=atol)
+    bound = np.full(len(want), atol)
+    if wallet is not None:
+        value = wallet * np.cumprod(1.0 + res["ret"].to_numpy())
+        bars_at = np.array([t for t, _ in want], dtype=int)
+        bound = bound + 2e-12 * log["price"].to_numpy() / value[bars_at - 1]
+    off = np.abs(log["weight_after"].to_numpy() - np.array([w for _, w in want]))
+    assert (off <= bound + 1e-12 * np.abs([w for _, w in want])).all(), (off - bound).max()
     np.testing.assert_array_equal(log["price"].to_numpy(), bars["open"].to_numpy()[[t for t, _ in want]])
 
 
@@ -194,7 +206,7 @@ def run_dip_journey(name, seed, wallet, stress, p) -> None:
         return
     assert_engines_agree(ref, nt, bars, wallet)
     assert_dip_rule(ref, bars, p, atol=0.0)
-    assert_dip_rule(nt, bars, p, atol=1e-6)
+    assert_dip_rule(nt, bars, p, atol=1e-6, wallet=wallet)
     assert nt.attrs["n_trades"] == ref.attrs["n_trades"]
     assert len(nt.attrs["trade_returns"]) == len(ref.attrs["trade_returns"])
 
@@ -257,6 +269,13 @@ BALANCED = {"drop": 0.1, "lookback": 20, "stop": 0.1, "hold": 30, "weight": 0.5}
     vol=VOL,
 )
 @example(case=("crash80", 0), wallet=50, stress=2.0, p=BALANCED, vol={})
+@example(  # #97: one 1e-12-coin step at a 12.1 million USD price is 1.03e-6 of an 11.77 USD wallet
+    case=("scaled_up", 206),
+    wallet=50,
+    stress=2.0,
+    p={"drop": 0.05, "lookback": 30, "stop": None, "hold": 1, "weight": 0.1},
+    vol={},
+)
 @example(case=("flash_crash", 1), wallet=500, stress=1.0, p=BALANCED | {"drop": 0.3, "lookback": 2}, vol={})
 @example(case=("discrete", 2), wallet=5_000, stress=1.0, p=BALANCED | {"drop": 0.02, "stop": 0.02}, vol={})
 @example(case=("flat200", 0), wallet=50_000, stress=2.0, p=BALANCED | {"hold": 1}, vol={})

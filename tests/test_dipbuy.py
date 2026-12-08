@@ -298,9 +298,15 @@ def same_as_one_pass(res, panel, p, costs, signal=None) -> dict:
     )
     np.testing.assert_allclose(res["ret"].to_numpy(), want["ret"], rtol=0, atol=1e-12)
     np.testing.assert_allclose(res[list(pf.WEIGHT_COLUMNS)].to_numpy(), want["weights"], rtol=0, atol=1e-12)
-    np.testing.assert_allclose(
-        res.attrs["order_usd"].reshape(-1, 2), np.reshape(want["usd"], (-1, 2)), rtol=1e-12, atol=0
-    )
+    # A leg's USD is compared as a fraction of the wallet at its order's close, as the weights and returns are, not of
+    # the leg itself (TESTING.md #97, the class of #35): a capped leg is (room x V) less wallet-scale amounts, so its
+    # round-off is a fraction of the wallet. A 1.97 USD capped leg differed by 3.2e-12 USD (6e-16 of the wallet).
+    got, exp = res.attrs["order_usd"].reshape(-1, 2), np.reshape(want["usd"], (-1, 2))
+    assert np.array_equal(np.isnan(got), np.isnan(exp))
+    wallet = costs.capital_usd * np.cumprod(1.0 + res["ret"].to_numpy())
+    bound = 1e-12 * wallet[np.asarray(res.attrs["orders"], dtype=int)][:, None]
+    off = np.abs(np.where(np.isnan(exp), 0.0, got - exp))
+    assert (off <= bound).all(), (off / bound).max()
     b = res.attrs["buys"]
     for key in ("sent", "capped", "blocked", "unfilled", "kept"):
         assert math.fsum(b[key]) == pytest.approx(want[key], rel=1e-9, abs=1e-9), key
@@ -957,6 +963,16 @@ KINDS_DRAWN = st.sampled_from(["dip", "dip", "dip", "dca", "lump", "hold"])
     start=st.sampled_from(DB.STARTS + ((0.3, 0.25), (0.1, 1.0))),
     costs=st.sampled_from([ZERO, COSTS, COSTS_2X, HEAVY]),
     total=st.sampled_from([0.0, 800.0, 4000.0]),
+)
+@example(  # #97: a capped leg's USD 3.2e-12 off the one-pass engine's, 1.6e-12 of the leg, 6e-16 of the wallet
+    seed=100100,
+    n=500,
+    vols=(0.09, 0.09),
+    kind="dip",
+    setting=DB.Setting(0.1, 0.1, 0.1, 0.25),
+    start=(0.0, 0.75),
+    costs=COSTS,
+    total=0.0,
 )
 @example(
     seed=5,
