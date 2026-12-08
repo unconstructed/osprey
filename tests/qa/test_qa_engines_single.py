@@ -351,11 +351,20 @@ def test_a_fill_the_ruined_wallet_cannot_pay_is_refused_on_the_same_bar(wallet):
 
 
 def tamper_from(bars: pd.DataFrame, cut: int, seed: int) -> pd.DataFrame:
-    """Every field of every bar from ``cut`` on moved (OHLC scaled by a per-bar factor, volume doubled)."""
+    """Every field of every bar from ``cut`` on moved (OHLC scaled by a per-bar factor, volume doubled), except the
+    open of bar ``cut``: that open is the fill price of the order decided at close cut - 1, so the fill on bar
+    ``cut`` must not move either (as ``tests/contract``'s ``tamper_from``). Bar ``cut``'s high and low are widened
+    to hold the kept open. TESTING.md #96: moving that open too let a real leg appear where the untouched run had
+    only a round-off leg, which the Nautilus runner never sends (``MIN_LEG``, #83 (b)); sizing a fill at its own
+    open is not look-ahead."""
     out = bars.copy()
     f = np.random.default_rng(seed).uniform(0.5, 1.6, len(bars) - cut)
+    fill_open = float(out["open"].iloc[cut])
     for col in ("open", "high", "low", "close"):
         out.iloc[cut:, out.columns.get_loc(col)] = out[col].to_numpy()[cut:] * f
+    out.iloc[cut, out.columns.get_loc("open")] = fill_open
+    out.iloc[cut, out.columns.get_loc("high")] = max(float(out["high"].iloc[cut]), fill_open)
+    out.iloc[cut, out.columns.get_loc("low")] = min(float(out["low"].iloc[cut]), fill_open)
     out.iloc[cut:, out.columns.get_loc("volume")] = out["volume"].to_numpy()[cut:] * 2.0
     return out
 
@@ -371,6 +380,7 @@ LOOKAHEAD_RULES = (
 @given(case=S.scenario_cases(), frac=st.floats(0.05, 0.95), rule_i=st.integers(0, len(LOOKAHEAD_RULES) - 1))
 @example(case=("flash_crash", 0), frac=0.5, rule_i=0)
 @example(case=("crash80", 0), frac=0.2, rule_i=1)
+@example(case=("flat200", 1), frac=0.603515625, rule_i=2)  # #96: a round-off leg at the fill open of bar cut
 def test_no_look_ahead_on_nautilus(case, frac, rule_i):
     name, seed = case
     bars = S.bars(name, seed)
@@ -388,8 +398,14 @@ def test_no_look_ahead_on_nautilus(case, frac, rule_i):
             lb[lb["ts"] < before].reset_index(drop=True),
             check_exact=True,
         )
-        # the order decided at close cut - 1 is sent (or not) whatever comes after it
+        # the order decided at close cut - 1 is sent (or not) whatever comes after it, and fills alike: its fill
+        # price, the open of bar cut, is kept (#96)
         assert (la["ts"] == before).any() == (lb["ts"] == before).any()
+        pd.testing.assert_frame_equal(
+            la[la["ts"] == before].reset_index(drop=True),
+            lb[lb["ts"] == before].reset_index(drop=True),
+            check_exact=True,
+        )
 
 
 # ------------------------------------------------------------------------------------------ determinism

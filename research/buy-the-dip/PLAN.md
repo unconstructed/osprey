@@ -408,7 +408,8 @@ for this study.
     repro (`reports/qa/repro/Q6.py`) shows a sale and up to 5.7 times the piece on ±30% gaps; on real daily opens
     the excess is about 0.03% of M × B. Sections 4, 5 and 13 say the ladder never sells and buys X% of the cash.
     The owner chose dollars, the reading the app's words already give, and approved the engine change and a rerun
-    the same day. Stop rule 5's steps apply: a regression test (`tests/qa/test_qa_dipbuy.py::
+    the same day ([reports/director/2026-12-07-owner-ok-buy-the-dip-r3.md](../../reports/director/2026-12-07-owner-ok-buy-the-dip-r3.md),
+    the dated record of that OK, written 2026-12-08 at the review's request: #94 P-F5, #95 C-4). Stop rule 5's steps apply: a regression test (`tests/qa/test_qa_dipbuy.py::
     test_q6_a_ladder_buy_only_buys_and_uses_its_piece_of_cash` and `tests/test_dipbuy.py::
     test_q6_a_ladder_buy_spends_its_piece_at_the_next_open_and_never_sells`), this amendment and a full rerun as
     amendment run 1. TESTING.md bug rows #91-#93.

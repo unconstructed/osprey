@@ -146,3 +146,5 @@ between runs.
 
 Every round, re-run the open findings (`tests/qa/test_findings.py` does this on each run) and close the fixed ones.
 Once `data/catalog/` exists, use real train-window bars.
+
+- 2026-12-08 (lead): `test_no_look_ahead_on_nautilus` failed on a saved draw (`flat200`, a cut inside the flat rows). It was a test bug: the tamper moved the fill bar's open, so a round-off leg the Nautilus runner rightly does not send became a real one. The tamper now keeps that open, as `tests/contract` does, and the fill on the cut bar is compared exactly (TESTING.md #96). No finding was opened or closed.

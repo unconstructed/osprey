@@ -20,7 +20,8 @@ claims no edge.
   CPU-minutes) on commit `7d582ef`; run 0 on `e62233e` (90,628 runs, none failed).
 - Status 2026-12-07: **amendment R3 built, amendment run 1 pending.** QA finding Q6 showed that a ladder buy, a
   target-weight order filled at the next open, could sell a coin or spend more than its piece. The owner decided
-  that a buy spends dollars and never sells, and approved the engine change and a rerun the same day. PLAN.md
+  that a buy spends dollars and never sells, and approved the engine change and a rerun the same day
+  ([the dated record](../../reports/director/2026-12-07-owner-ok-buy-the-dip-r3.md)). PLAN.md
   section 12, amendment R3: every buy is a dollar order (`lab/runner/dollars.py`), with new checks on every run
   (TESTING.md #91-#93; the build's review and its fixes, 2026-12-08: #94; the fix check, 2026-12-08: #95). Amendment run 1 reads the catalog R3 pins (snapshot `6914f1d7a5c206c8`) and the measured
   costs now in `config/costs.yaml`, so it differs from run 0 in both the order type and the costs. A1 for run 1:

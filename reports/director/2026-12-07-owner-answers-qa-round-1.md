@@ -39,7 +39,8 @@ The questions and the recommendations the owner accepted:
   - a dated amendment to `research/buy-the-dip/PLAN.md`;
   - the engine change, with its tests;
   - a rerun of the study as a new run, with run 0 kept on record.
-  It waits for the owner's OK on a token estimate (AGENTS.md "Token cost: warn first"). The docs already say
+  It waits for the owner's OK on a token estimate (AGENTS.md "Token cost: warn first"). **Update:** the owner gave
+  that OK the same day: [2026-12-07-owner-ok-buy-the-dip-r3.md](2026-12-07-owner-ok-buy-the-dip-r3.md). The docs already say
   "buy ... with X% of my cash", which is the dollars reading, so they need no change for the decision itself.
 - **Q13, open.** The owner will decide before the app combines the brake (protect my gains) with the buy-the-dip
   rule. Until then, `READINGS_PINNED['brake']` stays the lab's reading. It is used in tests only, not in the study's
