@@ -506,6 +506,46 @@ def test_a_real_amendment_needs_its_plan_row(tmp_path, monkeypatch, clean_git, c
     plan.write_text("**Amendments:**\n- **Amendment run 1 (2026-12-01): a bug**\n## 13. x\n")
     assert R.main(real_args(out, cat, "--amendment", "1")) == 2
     assert "bars hash" in capsys.readouterr().err  # the next guard
+    # a start record of another kind of run is refused, with no RUNLOG line to compare it with (#94)
+    (out / "run0" / "start.json").write_text(json.dumps({"data": "synthetic", "fast": False}))
+    assert R.main(real_args(out, cat, "--amendment", "1")) == 2
+    assert "run 0 was a synthetic run (fast False); this one is real (fast False)" in capsys.readouterr().err
+    (out / "run0" / "start.json").write_text(json.dumps({"data": "real", "fast": False}))
+    # amendment run 2 needs its own row: run 1's is not enough (#94)
+    (out / "run1").mkdir()
+    (out / "run1" / "start.json").write_text(json.dumps({"data": "real", "fast": False}))
+    assert R.main(real_args(out, cat, "--amendment", "2")) == 2
+    assert "lists no '- **Amendment run 2' row" in capsys.readouterr().err
+    plan.write_text(
+        "**Amendments:**\n- **Amendment run 1 (2026-12-01): a bug**\n- **Amendment run 2 (2026-12-02): another**\n"
+        "## 13. x\n"
+    )
+    assert R.main(real_args(out, cat, "--amendment", "2")) == 2
+    assert "bars hash" in capsys.readouterr().err
+    assert sorted(p.name for p in out.iterdir()) == ["run0", "run1"]
+
+
+def test_a_real_amendment_run_with_no_record_of_run_0_is_refused(tmp_path, monkeypatch, clean_git, capsys):
+    """No run0/start.json and no start line with an ending of real run 0 in the RUNLOG: refused, nothing written
+    (#94)."""
+    _stub_timing(monkeypatch)
+    plan = tmp_path / "PLAN.md"
+    plan.write_text("**Amendments:**\n- **Amendment run 1 (2026-12-07): amendment R3, dollar buys**\n## 13. x\n")
+    monkeypatch.setattr(R, "PLAN", plan)
+    out, cat, here = real_folders(monkeypatch, tmp_path)
+    write_snapshot(cat, bars_hash=R.BARS_SHA256_R3, snapshot_id=R.SNAPSHOT_ID_R3)
+    start_line = {"data": "real", "run": 0, "script": "run.py", "utc": "2026-11-24T18:08:49+00:00"}
+    for lines in ([], [start_line], [{**start_line, "data": "synthetic"}, {**start_line, "data": "synthetic",
+                                                                             "event": "complete"}]):
+        if here.exists():
+            shutil.rmtree(here)
+        for line in lines:
+            R.append_runlog(here / "RUNLOG.jsonl", line)
+        before = tree(here) if here.exists() else {}
+        assert R.main(real_args(out, cat, "--amendment", "1")) == 2, lines
+        err = capsys.readouterr().err
+        assert "run0/start.json does not exist, and" in err and "of real run 0" in err, err
+        assert not out.exists() and (tree(here) if here.exists() else {}) == before
 
 
 def _run_0_folder_gone(out: Path) -> dict[str, bytes]:
@@ -538,7 +578,8 @@ def test_an_amendment_run_reads_run_0_from_the_runlog_when_its_folder_is_gone(tm
         {
             "run": 0,
             "read_from": "RUNLOG",
-            "runlog": {"start": lines[0], "complete": lines[1]},
+            "event": "complete",
+            "runlog": {"start": lines[0], "end": lines[1]},
             "tracked_dir": str(out / "tracked"),
             "tracked_sha256": {name: hashlib.sha256(data).hexdigest() for name, data in copies.items()},
         }
@@ -562,30 +603,39 @@ def test_an_amendment_run_reads_run_0_from_the_runlog_when_its_folder_is_gone(tm
     before1 = tree(run1)
     assert R.main(dry(out, "--amendment", "2")) == 0
     earlier = read_json(out / "run2" / "start.json")["earlier_runs"]
-    assert [(e["run"], e["read_from"]) for e in earlier] == [(0, "RUNLOG"), (1, "start.json")]
+    assert [(e["run"], e["read_from"], e["event"]) for e in earlier] == [
+        (0, "RUNLOG", "complete"),
+        (1, "start.json", "complete"),
+    ]
     assert earlier[1]["tracked_sha256"] == {name: before1[name] for name in R.TRACKED_FILES}
     assert tree(run1) == before1 and (out / "tracked" / "run2" / "runs.csv").is_file()
     for name, data in copies.items():
         assert (out / "tracked" / name).read_bytes() == data, name
 
 
-def test_a_run_read_from_the_runlog_must_be_one_complete_run_of_the_same_kind_with_its_copies(
+def test_a_run_read_from_the_runlog_must_be_one_ended_run_of_the_same_kind_with_its_copies(
     tmp_path, monkeypatch, capsys, tiny
 ):
+    """INTERPRETATIONS["previous_run"]: one start line and one ending line ('complete', 'stop rule N' or 'crashed'),
+    this run's data and --fast, and a complete run's tracked copies. Since #94 a stopped or crashed run is read too
+    (test_a_stopped_or_crashed_run_0_whose_folder_is_gone_is_read_from_the_runlog); an event that is not an ending is
+    refused."""
     monkeypatch.setattr(R, "PLAN_GRID", TINY)  # a broken guard below must not start the plan's 90,628 runs
     out = tmp_path / "dry"
     copies = _run_0_folder_gone(out)
     log = out / "tracked" / "RUNLOG.jsonl"
     start_line, done = runlog(log)
-    absent = "holds no single start line and 'complete' line of synthetic run 0"
+    absent = "holds no single start line and ending line ('complete', 'stop rule N' or 'crashed') of synthetic run 0"
 
     def write(*lines):
         log.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in lines))
 
     for lines, message in (
         ((start_line,), absent),
-        ((start_line, {**done, "event": "stop rule 5"}), absent),
-        ((start_line, {**done, "event": "crashed"}), absent),
+        ((start_line, {**done, "event": "started"}), absent),
+        ((start_line, {**done, "event": "stop rule"}), absent),
+        ((start_line, {**done, "event": "stop rule 5 later"}), absent),
+        ((start_line, {**done, "event": "crashed"}, done), absent),
         ((start_line, start_line, done), absent),
         ((start_line, done, done), absent),
         (({**start_line, "data": "real"}, {**done, "data": "real"}), absent),
@@ -629,6 +679,78 @@ def test_an_earlier_run_s_tracked_copies_that_change_during_the_run_stop_it(tmp_
     summary = read_json(out / "run1" / "summary.json")
     assert summary["stop"]["rule"] == "5" and "run 0's tracked copies changed during the run" in summary["status"]
     assert not (out / "tracked" / "run1").exists() and not (out / "run1" / "decision.json").exists()
+
+
+@pytest.mark.parametrize("ending", ["stop rule 5", "crashed"])
+def test_a_stopped_or_crashed_run_0_is_read_from_the_runlog_when_its_folder_is_gone(tmp_path, monkeypatch, tiny, ending):
+    """Stop rules 5 and 6 rerun a stopped or crashed run as an amendment run. With run0/start.json the run is read
+    from it; with run 0's folder gone, from its RUNLOG start line and ending line, with no tracked copies (such a run
+    reports nothing). Either way the start record keeps the ending, and run 1 writes nothing into run0/ (#94,
+    review finding P-F1: before, the RUNLOG path wanted 'complete' and refused this rerun)."""
+    real_study = R.study
+
+    def planted(*args, **kwargs):
+        if ending == "crashed":
+            raise RuntimeError("a planted crash")
+        raise R.Stop("5", "a planted consistency stop")
+
+    for gone in (False, True):
+        out = tmp_path / ("gone" if gone else "kept")
+        monkeypatch.setattr(R, "study", planted)
+        if ending == "crashed":
+            with pytest.raises(RuntimeError, match="a planted crash"):
+                R.main(dry(out))
+        else:
+            assert R.main(dry(out)) == 3
+        monkeypatch.setattr(R, "study", real_study)
+        lines = runlog(out / "tracked" / "RUNLOG.jsonl")
+        assert [e.get("event") for e in lines] == [None, ending]
+        assert not any((out / "tracked" / name).exists() for name in R.TRACKED_FILES)
+        if gone:
+            shutil.rmtree(out / "run0")
+        before = tree(out / "run0") if not gone else None
+        assert R.main(dry(out, "--amendment", "1")) == 0
+        (entry,) = read_json(out / "run1" / "start.json")["earlier_runs"]
+        assert entry == {
+            "run": 0,
+            "read_from": "RUNLOG" if gone else "start.json",
+            "event": ending,
+            "runlog": {"start": lines[0], "end": lines[1]},
+            "tracked_dir": str(out / "tracked"),
+            "tracked_sha256": {"decision.json": None, "runs.csv": None},
+        }
+        assert (not (out / "run0").exists()) if gone else tree(out / "run0") == before
+        assert (out / "tracked" / "run1" / "runs.csv").is_file()
+
+
+def test_a_start_record_and_a_runlog_line_that_disagree_are_refused(tmp_path, monkeypatch, capsys, tiny):
+    """When run0/start.json exists, run 0's RUNLOG start line must say the same data and --fast; else the two
+    records disagree and the run refuses (#94). The start record's own data decides the kind of run."""
+    monkeypatch.setattr(R, "PLAN_GRID", TINY)  # a broken guard below must not start the plan's 90,628 runs
+    out = tmp_path / "dry"
+    assert R.main(dry(out)) == 0
+    path = out / "run0" / "start.json"
+    start = read_json(path)
+    for data, fast in (("synthetic", False), ("real", True), ("real", False)):
+        path.write_text(json.dumps({**start, "data": data, "fast": fast}))
+        assert R.main(dry(out, "--amendment", "1", fast=fast)) == 2, (data, fast)
+        err = capsys.readouterr().err
+        assert f"says a {data} run (fast {fast}), but" in err, err
+        assert "records its start as synthetic (fast True): the two records disagree" in err, err
+        assert not (out / "run1").exists()
+    path.write_text(json.dumps(start))
+    log = out / "tracked" / "RUNLOG.jsonl"
+    original = log.read_text()
+    entries = [json.loads(line) for line in original.splitlines()]
+    assert "event" not in entries[0] and entries[0]["run"] == 0 and entries[0].pop("fast") is True
+    log.write_text("".join(json.dumps(e) + "\n" for e in entries))  # a start line without 'fast', as run 0's real one
+    assert R.main(dry(out, "--amendment", "1")) == 2
+    err = capsys.readouterr().err
+    assert "says a synthetic run (fast True), but" in err, err
+    assert "records its start as synthetic (fast False): the two records disagree" in err, err
+    assert not (out / "run1").exists()
+    log.write_text(original)
+    assert R.main(dry(out, "--amendment", "1")) == 0
 
 
 def _real_run_0(here: Path) -> list[dict]:
@@ -695,8 +817,8 @@ def test_a_real_amendment_run_reads_r3_s_catalog_and_never_touches_run_0_s_recor
         "pinned_by": "amendment R3",
     }
     assert start["snapshot_pins"]["run0"]["bars_sha256"] == R.BARS_SHA256  # run 0's pins stay recorded
-    assert start["earlier_runs"][0]["read_from"] == "RUNLOG"
-    assert start["earlier_runs"][0]["runlog"] == {"start": lines[0], "complete": lines[1]}
+    assert start["earlier_runs"][0]["read_from"] == "RUNLOG" and start["earlier_runs"][0]["event"] == "complete"
+    assert start["earlier_runs"][0]["runlog"] == {"start": lines[0], "end": lines[1]}
     assert not (out / "run0").exists() and not (here / "run1").exists()
     assert {n: tree(here)[n] for n in R.TRACKED_FILES} == {n: before[n] for n in R.TRACKED_FILES}
     # section 3's panel hashes put to the synthetic panels': the run completes
@@ -1081,7 +1203,7 @@ def test_r3_s_dollar_checks_run_on_every_run_and_each_failure_stops_the_run(tmp_
     real = DL.check_dollars
 
     def counting(result, bars, costs, tol=DL.USDC_TOL):
-        calls.append(result.attrs["kind"])
+        calls.append((result.attrs["kind"], tol))
         return real(result, bars, costs, tol)
 
     monkeypatch.setattr(DL, "check_dollars", counting)
@@ -1089,7 +1211,8 @@ def test_r3_s_dollar_checks_run_on_every_run_and_each_failure_stops_the_run(tmp_
     assert R.main(dry(out)) == 0
     runs = len(pd.read_parquet(out / "run0" / "runs.parquet"))
     assert runs == 12 and len(calls) == runs + 4  # the grid's runs, and the timing's hold, dip, dca and lump
-    assert sorted(set(calls)) == ["dca", "dip", "hold", "lump"]
+    assert sorted({kind for kind, _ in calls}) == ["dca", "dip", "hold", "lump"]
+    assert {tol for _, tol in calls} == {DL.USDC_TOL} == {1e-9}  # R3's tolerance, never a looser one (#94)
     monkeypatch.setattr(DL, "check_dollars", real)
     _stub_timing(monkeypatch)
 
@@ -1125,12 +1248,12 @@ def test_r3_s_dollar_checks_run_on_every_run_and_each_failure_stops_the_run(tmp_
 
     real_dollars = DL.Wallet._dollars
 
-    def leaky(self, order, t, g, drift):  # the coins get their units, but the USDC keeps 0.1% of the wallet too many
-        out = real_dollars(self, order, t, g, drift)
+    def leaky(self, order, t, g, drift):  # the coins get their units, but the USDC keeps 1e-8 of the wallet too many
+        out = real_dollars(self, order, t, g, drift)  # (10 x USDC_TOL: a looser tolerance lets it through, #94)
         if out is None:
             return out
         growth, turnover, k = out
-        extra = 0.001 * drift
+        extra = 1e-8 * drift
         self.w = [w * growth / (growth + extra) for w in self.w]
         return growth + extra, turnover, k
 
@@ -1800,3 +1923,16 @@ def test_the_ladders_table_and_every_twin_s_total(decided):
         np.testing.assert_allclose(total.loc[joined.index].to_numpy(), joined.to_numpy(), rtol=1e-12)
     knife = ladders.groupby("run_id")["knife"].max().reindex(dips["run_id"])
     np.testing.assert_array_equal(knife.to_numpy(), dips["knife_worst"].to_numpy())
+
+
+def test_every_record_carries_r3_s_label_and_run_0_s_label_is_kept(decided):
+    """A run's start.json, summary.json and decision.json carry exactly dipbuy.LABEL, which names amendment R3 and the
+    measured costs, never run 0's placeholder costs (#94, review finding P-F2). LABEL_RUN_0 is the label run 0
+    recorded in its tracked decision.json, which R3 keeps as it is (amendment runs write theirs to run<k>/)."""
+    got = _load(decided / "w2")
+    assert R.LABEL is DB.LABEL
+    assert got["start"]["label"] == got["summary"]["label"] == got["decision"]["label"] == DB.LABEL
+    assert "(amendment R3)" in DB.LABEL and "costs as config/costs.yaml holds them" in DB.LABEL
+    assert "placeholder" not in DB.LABEL and DB.LABEL != DB.LABEL_RUN_0
+    assert DB.LABEL_RUN_0 == "SCOUTING, placeholder costs, train years 2017-2022, reference engine; claims no edge"
+    assert read_json(R.HERE / "decision.json")["label"] == DB.LABEL_RUN_0

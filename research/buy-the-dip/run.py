@@ -138,12 +138,16 @@ INTERPRETATIONS = {
     "must be R3's c6745028... and its snapshot id R3's 6914f1d7a5c206c8 (both enforced, as R3 pins both); section 3's "
     "panel hashes and row counts are enforced for every run (the train panels did not change). Run 0's pins stay in "
     "the script and in every start record",
-    "previous_run": "--amendment k reads each earlier run j from run<j>/start.json when it exists. When it does not "
-    "(run 0's results folder is not kept on every machine), run j is read from the RUNLOG this run appends to: it "
-    "must hold exactly one start line of run j and exactly one event line for it, 'complete', both with this run's "
-    "data (and --fast, read as False when the line has no such key), and run j's tracked decision.json and runs.csv "
-    "must exist. The start record keeps, for every earlier run, where it was read from, its RUNLOG lines and its "
-    "tracked copies' SHA-256; at the end of the run the copies are hashed again and must be unchanged (stop rule 5)",
+    "previous_run": "--amendment k reads each earlier run j from run<j>/start.json when it exists; any RUNLOG start "
+    "line of run j must then say the same data and --fast (read as False when the line has no such key), else the "
+    "two records disagree and the run refuses. When start.json does not exist (run 0's results folder is not kept on "
+    "every machine), run j is read from the RUNLOG this run appends to: it must hold exactly one start line of run j "
+    "and exactly one event line for it, an ending ('complete', 'stop rule N' or 'crashed': stop rules 5 and 6 rerun "
+    "a stopped or crashed run as an amendment run, as start.json allows), both with this run's data (and --fast, as "
+    "above); a 'complete' run's tracked decision.json and runs.csv must exist (a run that ended otherwise reported "
+    "nothing). The start record keeps, for every earlier run, where it was read from, its ending event (None when no "
+    "single start line and ending line are in the RUNLOG), its RUNLOG lines and its tracked copies' SHA-256; at the "
+    "end of the run the copies are hashed again and must be unchanged (stop rule 5)",
     "tracked_copies": "Run 0's tracked decision.json and runs.csv are in this folder; amendment run k writes its own to "
     "run<k>/ in this folder (dry runs: <out>/tracked/run<k>/), so no run overwrites an earlier run's copies. The "
     "RUNLOG stays one file. No run writes into an earlier run's results folder",
@@ -177,9 +181,13 @@ INTERPRETATIONS = {
     "hashed again",
     "dollar_checks": "R3's stop-rule-5 checks on every run, every dollar order: every leg is a buy (side buy, units "
     "> 0) and the fill row holds exactly the legs the order sent; each leg's USD is the order's and its cost "
-    "usd * rate(usd) + gas; units = (usd - cost) / open to 1e-12 relative; the USDC at the fill close is the USDC "
-    "at the order close less the legs' USD, and each coin's USD at the open rose by usd - cost, both to 1e-9 of the "
-    "wallet. Limit fixes, the brake's sale and buy-back stay target orders, checked as before",
+    "usd * rate(usd) + gas; the fill log's units = (usd - cost) / open to 1e-12 relative (the logged units, which the "
+    "engine writes by that formula: this catches a log that is not the engine's); the USDC at the fill close is the "
+    "USDC at the order close less the legs' USD, and each coin's USD at the open rose by usd - cost (0 for a coin "
+    "the order did not buy), both from the result's weights and returns, to 1e-9 of the wallet. So the units a coin "
+    "actually received are held to 1e-9 of the wallet on every run; dollars.check_book (every 9th run, each block's "
+    "first run included) replays the book of coin units and cash to 1e-12. Limit fixes, the brake's sale and "
+    "buy-back stay target orders, checked as before",
     "cost_check": "Section 10's 'order closes equal at 1x and 2x' is read as the ladder's own decisions, the "
     "triggers, the crossings and the re-arms, which come from I alone and must be equal (else stop rule 5). The "
     "orders actually sent can differ where a cap leaves nothing or a limit fix falls on another close (the weights "
@@ -530,9 +538,13 @@ def check_layout(out: Path, k: int, synthetic: bool) -> None:
         raise Refusal(f"--amendment {k}: {out / f'run{k}'} exists (a run is never resumed: stop rule 6)")
 
 
+ENDINGS = re.compile(r"complete|crashed|stop rule \d+")  # the events run() appends when a run ends
+
+
 def runlog_run(log: Path, j: int, data: str) -> dict | None:
     """Run ``j`` as the RUNLOG records it (INTERPRETATIONS["previous_run"]): its one start line and its one event
-    line, which must be 'complete', both with ``data``; None otherwise."""
+    line, which must be an ending (:data:`ENDINGS`: 'complete', 'stop rule N' or 'crashed'), both with ``data``; None
+    otherwise."""
     lines = [
         e
         for e in runlog_entries(log)
@@ -540,9 +552,14 @@ def runlog_run(log: Path, j: int, data: str) -> dict | None:
     ]
     starts = [e for e in lines if "event" not in e]
     events = [e for e in lines if "event" in e]
-    if len(starts) != 1 or len(events) != 1 or events[0]["event"] != "complete":
+    if len(starts) != 1 or len(events) != 1 or not ENDINGS.fullmatch(str(events[0]["event"])):
         return None
-    return {"start": starts[0], "complete": events[0]}
+    return {"start": starts[0], "end": events[0]}
+
+
+def runlog_starts(log: Path, j: int) -> list[dict]:
+    """Every RUNLOG start line of run ``j`` of this script, whatever its data."""
+    return [e for e in runlog_entries(log) if e.get("script") == SCRIPT and e.get("run") == j and "event" not in e]
 
 
 def check_earlier_runs(out: Path, k: int, data: str, fast: bool, synthetic: bool) -> list[dict]:
@@ -561,19 +578,26 @@ def check_earlier_runs(out: Path, k: int, data: str, fast: bool, synthetic: bool
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 raise Refusal(f"--amendment {k}: cannot read run {j}'s start record {path}: {exc!r}") from exc
             read_from = "start.json"
+            logged = [(e.get("data"), bool(e.get("fast", False))) for e in runlog_starts(log, j)]
+            if any(entry != seen for entry in logged):
+                raise Refusal(
+                    f"--amendment {k}: run {j}'s start record {path} says a {seen[0]} run (fast {seen[1]}), but {log} "
+                    f"records its start as {', '.join(f'{d} (fast {f})' for d, f in logged)}: the two records "
+                    "disagree (INTERPRETATIONS['previous_run'])"
+                )
         elif lines is not None:
             seen = (data, bool(lines["start"].get("fast", False)))
             read_from = "RUNLOG"
             missing = [n for n, h in copies_hashes(out, synthetic, j).items() if h is None]
-            if missing:
+            if lines["end"]["event"] == "complete" and missing:
                 raise Refusal(
                     f"--amendment {k}: run {j} is read from {log}, but its tracked {', '.join(missing)} "
                     f"{'is' if len(missing) == 1 else 'are'} not in {copies_dir(out, synthetic, j)}"
                 )
         else:
             raise Refusal(
-                f"--amendment {k}: {path} does not exist, and {log} holds no single start line and 'complete' line "
-                f"of {data} run {j} (INTERPRETATIONS['previous_run'])"
+                f"--amendment {k}: {path} does not exist, and {log} holds no single start line and ending line "
+                f"('complete', 'stop rule N' or 'crashed') of {data} run {j} (INTERPRETATIONS['previous_run'])"
             )
         if seen != (data, fast):
             raise Refusal(
@@ -583,6 +607,7 @@ def check_earlier_runs(out: Path, k: int, data: str, fast: bool, synthetic: bool
             {
                 "run": j,
                 "read_from": read_from,
+                "event": None if lines is None else lines["end"]["event"],
                 "runlog": lines,
                 "tracked_dir": str(copies_dir(out, synthetic, j)),
                 "tracked_sha256": copies_hashes(out, synthetic, j),

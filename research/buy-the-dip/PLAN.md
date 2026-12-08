@@ -8,6 +8,10 @@ existed, and before any bar was read for it. It is committed before the code tha
 > new `lab/runner/dipbuy.py`), not from NautilusTrader (AGENTS.md hard rule 3; the Nautilus work is on hold). Costs are
 > the **placeholder** costs of `config/costs.yaml`, and Kraken and Binance candles stand in for Base prices. Nothing
 > here can make anything ready for paper.
+>
+> *(Note, 2026-12-08: the engine and costs above are run 0's setup. Amendment runs follow amendment R3 (section 12):
+> dollar buys on `lab/runner/dollars.py`, still a scouting engine, and the measured costs `config/costs.yaml` holds
+> since 2026-11-25.)*
 
 **How this plan is written.** It follows protect-gains' plan (`research/protect-gains/PLAN.md`, the small version,
 reviewed and run once), because both study a self-directed tool. The windows, the data pins, the index of the crypto
@@ -69,7 +73,7 @@ before any buy-the-dip run.
 |---|---|
 | Primary | Kraken daily `BTC/USD.KRAKEN` and `ETH/USD.KRAKEN` through `lab.data.panel.load_panel("KRAKEN", "1d", last_close=2023-01-01 00:00 UTC)`: 2190 rows, closes 2017-01-02 .. 2023-01-01; close 2018-01-13 is missing (no ETH bar) and never filled |
 | Robustness | Binance daily `BTCUSDT`, `ETHUSDT`, the same `last_close`: 1963 rows from 2017-08-18 |
-| Snapshot | `1746a21b75683e76`. Stop unless the bars hash is `08f5ca2ca56dbba2526673bcf3515e25ca6d097da4c91b6c08e492ae21b3cd1e` and the panel hashes (`steady.panel_hash`) are Kraken `355aabe22c8a9a8173db6bd954cb7a8c43dd65b2211c04bfe21f509a4572ebc6` and Binance `2c1a42572f08935523f6edf284edf3bd44d8d8f5bc2293a36693f3aeb6c57587` |
+| Snapshot | `1746a21b75683e76`. Stop unless the bars hash is `08f5ca2ca56dbba2526673bcf3515e25ca6d097da4c91b6c08e492ae21b3cd1e` and the panel hashes (`steady.panel_hash`) are Kraken `355aabe22c8a9a8173db6bd954cb7a8c43dd65b2211c04bfe21f509a4572ebc6` and Binance `2c1a42572f08935523f6edf284edf3bd44d8d8f5bc2293a36693f3aeb6c57587`. These are run 0's pins; amendment runs read R3's catalog (section 12, R3), with the same panel hashes and row counts |
 | Never read | The validate window and the test window. Every frame is checked: `panel.index.max() <= last_close` |
 | Costs | `Costs.from_yaml(capital_usd=5000)` (1x) and its `.stressed(2.0)` (2x) |
 
@@ -420,7 +424,9 @@ for this study.
        size (cost_a ≥ usd_a) is not sent either: its USD stays in USDC and is recorded as **kept** (a new column of
        the buys table, `kept_usd` per run). If no leg is sent there is no order. "Ordered (before caps)" (R2.3) is
        sent + kept + capped + blocked. A leg a little larger than its cost is still sent and buys less coin than the
-       gas it pays: that is QA finding Q14, which stays open for the owner.
+       gas it pays: that is QA finding Q14, which stays open for the owner. A first-buy leg that is not sent stays in
+       USDC and is recorded nowhere (the buys table holds the pieces only); the plan's grid never reaches it, since
+       its first-buy legs are 375 USD or more (pinned in the review of the R3 build, 2026-12-08).
     2. **The caps are unchanged.** They are judged at close t on the close-t weights and V_t, and the amount is cut
        as section 5 says. The nominal targets (the close-t weights plus (f, 1 − f) × a / V_t) are what R1 checks.
     3. **Limit fixes stay target-weight orders,** as do a protect-gains brake's sale and buy-back (tests only).
@@ -437,9 +443,11 @@ for this study.
     and every run equals an independent one-pass engine and books of coin units and cash.
   - **New checks** (stop rule 5, on every run; section 10): R3's dollar checks (`dollars.check_dollars`): every leg of
     a dollar order is a buy, and the fill row holds exactly the legs the order sent; each leg's USD and cost are the
-    order's; its units are (usd − cost) / open to 1e-12 relative; the USDC falls by the order's USD and each coin's
-    USD at the open rises by usd − cost, both to 1e-9 of the wallet. The book of coin units and cash on every 9th run
-    is `dollars.check_book`, which knows both kinds of order, in place of `protect.check_book`. The config hash adds
+    order's; the fill log's units are (usd − cost) / open to 1e-12 relative (a check that the log is the engine's);
+    the USDC falls by the order's USD and each coin's USD at the open rises by usd − cost (0 for a coin the order did
+    not buy), both from the run's weights and returns, to 1e-9 of the wallet. The book of coin units and cash on
+    every 9th run (each block's first run among them) is `dollars.check_book`, which knows both kinds of order, in
+    place of `protect.check_book`; it holds the units received and the USDC to 1e-12. The config hash adds
     `lab/runner/dollars.py`.
   - **Unchanged:** H, the trigger, the lines and the pieces, re-arming, the caps' formula, the limit fix, the twins'
     schedules and totals, the measures of section 8, D1-D3 and every threshold, the grid and the counts of section 7,
@@ -458,8 +466,12 @@ for this study.
   - **Run 0 stays on record.** Its RUNLOG lines, its tracked `decision.json` and `runs.csv` in this folder,
     `RESULTS.md` and `AUDIT.md` are not changed. Its results folder (`results/buy-the-dip/run0/`) is not on every
     machine, so an amendment run whose previous run has no `start.json` reads that run from the RUNLOG (exactly one
-    start line and one 'complete' line, the same data) and requires its tracked copies; the start record keeps the
-    lines and the copies' SHA-256, and the run stops if the copies change while it runs. Amendment run k writes its
+    start line and one ending line, the same data; the ending is 'complete', 'stop rule N' or 'crashed', since stop
+    rules 5 and 6 rerun a stopped or crashed run) and requires a complete run's tracked copies; when `start.json`
+    exists, any RUNLOG start line of that run must agree with it (data and `--fast`). The start record keeps where
+    each earlier run was read from, its ending, its RUNLOG lines and its copies' SHA-256, and the run stops if the
+    copies change while it runs. (The endings other than 'complete' and the agreement check were added in the
+    review of the R3 build, 2026-12-08, before run 1: TESTING.md #94.) Amendment run k writes its
     tracked copies to `research/buy-the-dip/run<k>/`, never over run 0's, and no run writes into `run0/`.
   - Validate-window looks used: 0.
 - **A1 for run 1 (2026-12-07, on the R3 build, before run 1; synthetic bars only): 26.0 to 28.9 CPU-minutes, under
@@ -542,7 +554,8 @@ from its riskiest end after D3's numbers, as AGENTS.md allows.
   - the full table per setting and start;
   - every deviation.
 - **The committed record:** `runs.csv` (one row per run, with F, δ, G, T_dca, T_lump, T_hold and the buying measures; no
-  Sharpe column), `RUNLOG.jsonl` and `decision.json`.
+  Sharpe column), `RUNLOG.jsonl` and `decision.json`. These are run 0's; amendment run k's `decision.json` and
+  `runs.csv` go to `run<k>/` in this folder, and the RUNLOG stays one file (R3).
 - **Not committed:** `results/buy-the-dip/` (git-ignored), which holds the full tables.
 
 ## 15. Known weaknesses
@@ -555,7 +568,8 @@ from its riskiest end after D3's numbers, as AGENTS.md allows.
 - **The ladder never sells** (only the limit fix does), so its crypto share can only fall by price moves or a limit
   fix. That is the owner's rule as written.
 - **f is 50% or 75% only;** other BTC/ETH splits are untested (section 13).
-- **The scouting engine and placeholder costs.**
+- **The scouting engine and placeholder costs** (run 0). Amendment runs (R3): the scouting engine with dollar buys,
+  and the measured costs, from one evening of quotes (`reports/costs/2026-11-25.md`; re-measure before launch).
 
 ## 16. Looks at the data
 
@@ -568,5 +582,9 @@ from its riskiest end after D3's numbers, as AGENTS.md allows.
 | Review | 2026-11-24 | two reviewers, a verifier, a fixer | No market data: the code, the tests and synthetic dry runs (#74; R2) |
 | Run 0 | 2026-11-24 | the lead | The train years (Kraken and Binance daily bars, 2017-2022), commit `e62233e`: 90,628 runs; default (0.30, 0.10, 0.25, 1.00), NOT ROBUST (`RESULTS.md`). No validate or test bar |
 | Audit | 2026-11-24 | `backtest-auditor`, a fact-checker, a verifier | The train years only: all 90,628 runs rebuilt with the auditor's own ladder and book, D1-D3 recomputed, tamper checks, the other reading of the one-year high, and descriptions behind RESULTS.md (`AUDIT.md`). No validate or test bar |
+| QA 1 | 2026-12-07 | `qa-tester` | No market data: synthetic bars and hand-built paths (round 1, seed 20261207); finding Q6 (`reports/qa/FINDINGS.md`) |
+| Data | 2026-12-07 | the lead | The catalog rebuilt for amendment runs (snapshot `6914f1d7a5c206c8`, `reports/data/2026-12-07-6914f1d7a5c206c8.md`); the lead checked that `load_panel`'s train panels (last close 2023-01-01) give section 3's panel hashes and row counts. No buy-the-dip run |
+| R3 build | 2026-12-07 | `quant-researcher` | No market data: synthetic bars and hand-built paths only (TESTING.md #91-#93; R3) |
+| R3 review | 2026-12-08 | two reviewers, a fixer | No market data: the code, the tests and synthetic dry runs (TESTING.md #94) |
 
 **Validate-window looks used for buy-the-dip: 0.**

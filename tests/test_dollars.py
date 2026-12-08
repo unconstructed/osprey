@@ -27,11 +27,12 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 from test_portfolio import random_panel
-from test_protect import BUSY_B, BUSY_TREND, brake, cases, long_cases, tool
+from test_protect import BUSY_B, BUSY_TREND, LIMITS, brake, cases, long_cases, tool
 
 from lab.runner import dollars as DL
 from lab.runner import portfolio as pf
 from lab.runner import protect as P
+from lab.runner.interface import validate_result
 from lab.runner.reference import Costs
 
 COSTS = Costs.from_yaml(capital_usd=5000.0)
@@ -76,13 +77,16 @@ def book(panel: pd.DataFrame, orders: dict, costs: Costs) -> dict:
     """An independent book of coin units and USDC cash: ``orders`` maps a decision close to ("target", vector) or
     ("dollar", usd legs), filled at the next open. A target order re-cuts what is left after its legs' costs (each
     leg ``usd * rate(usd) + gas``, the legs that move) to its vector; a dollar leg of usd > 0 leaves the cash and adds
-    ``(usd - cost) / open`` units of its coin. Returns ret, the weights, turnover, cost and the cash at each close."""
+    ``(usd - cost) / open`` units of its coin. Returns ret, the weights, turnover, cost and the cash at each close,
+    and the trade periods: each fill's wallet value at its open (``fill_open``) to the next fill's, the last to the
+    final close (``trade_returns``, as a trade period is defined for ``portfolio._simulate``)."""
     n = len(panel)
     o = [panel[(a, "open")].to_numpy(dtype=float) for a in pf.ASSETS]
     c = [panel[(a, "close")].to_numpy(dtype=float) for a in pf.ASSETS]
     units, cash, value = [0.0, 0.0], costs.capital_usd, costs.capital_usd
     out = {k: np.zeros(n) for k in ("ret", "turnover", "cost", "w_BTC", "w_ETH", "cash")}
     out["cash"][0] = cash
+    fill_open = []
     for t in range(1, n):
         order = orders.get(t - 1)
         if order is not None:
@@ -105,10 +109,15 @@ def book(panel: pd.DataFrame, orders: dict, costs: Costs) -> dict:
                 units = [vec[a] * left / o[a][t] for a in range(2)]
                 cash = (1.0 - vec[0] - vec[1]) * left
             out["turnover"][t], out["cost"][t] = spent / vo, paid / vo
+            if spent > 0.0:
+                fill_open.append(vo)
         before, value = value, cash + units[0] * c[0][t] + units[1] * c[1][t]
         out["ret"][t] = value / before - 1.0
         out["w_BTC"][t], out["w_ETH"][t] = units[0] * c[0][t] / value, units[1] * c[1][t] / value
         out["cash"][t] = cash
+    ends = [*fill_open[1:], value] if fill_open else []
+    out["fill_open"] = fill_open
+    out["trade_returns"] = np.asarray([e / s - 1.0 for s, e in zip(fill_open, ends, strict=True)])
     return out
 
 
@@ -190,8 +199,17 @@ def _overlay_pair(panel, tp, bp, f, costs):
     return res, ref
 
 
+SEPARATE_IN_WAIT = (  # 'separate': the first buy-back (close 10) falls inside the tool's 15-day wait (#94)
+    random_panel(104, 6, (0.09, 0.09), (0.04, 0.04)),
+    tool((0.15, 0.15), LIMITS, band=0.02, wait=15),
+    brake("A", 0.05, "rebound+5", "separate"),
+    0.5,
+)
+
+
 @given(case=cases(), costs=st.sampled_from([ZERO, COSTS, COSTS_2X]))
 @example(case=BUSY_B, costs=COSTS)
+@example(case=SEPARATE_IN_WAIT, costs=COSTS)
 def test_the_overlay_equals_protect_s_bit_for_bit_with_and_without_a_brake(case, costs):
     panel, tp, bp, f = case
     for brk in (None, bp):
@@ -207,6 +225,21 @@ def test_the_overlay_equals_protect_s_bit_for_bit_with_and_without_a_brake(case,
                 assert mine == value, key
         assert set(res.attrs) - set(ref.attrs) == {"order_kinds", "order_usd"}
         assert set(ref.attrs) - set(res.attrs) == {"wait_days"}
+
+
+@pytest.mark.parametrize("costs", [ZERO, COSTS])
+def test_a_separate_buy_back_inside_the_tool_s_wait_is_flagged_as_protect_flags_it(costs):
+    """Under 'separate' a buy-back due inside the tool's wait is sent at once and flagged in_wait; the copy flags it as
+    protect does. The case is asserted to reach that branch (protect flags the first of its two buy-backs), so a copy
+    that never flags it fails here on every run, not only on some hypothesis draws (#94)."""
+    panel, tp, bp, f = SEPARATE_IN_WAIT
+    res, ref = _overlay_pair(panel, tp, bp, f, costs)
+    orders = ref.attrs["orders"].tolist()
+    assert ref.attrs["buybacks"].tolist() == [10, 91]
+    assert [bool(ref.attrs["in_wait"][orders.index(b)]) for b in (10, 91)] == [True, False]
+    same(res, ref)
+    for key in ("buybacks", "buyback_due", "buyback_held", "reasons", "in_wait", "order_targets"):
+        assert np.asarray(res.attrs[key]).tobytes() == np.asarray(ref.attrs[key]).tobytes(), key
 
 
 @given(case=long_cases())
@@ -308,6 +341,10 @@ def test_a_dollar_order_by_hand_on_a_gap():
     assert res.attrs["order_kinds"].tolist() == ["target", "dollar"]
     assert np.isnan(res.attrs["order_usd"][0]).all() and res.attrs["order_usd"][1].tolist() == list(usd)
     assert res.attrs["n_trades"] == 2 and len(res.attrs["trade_returns"]) == 2
+    # the trade periods run from each fill's V_open to the next one's, the last to the final close: D at row 1's open
+    # (nothing held, so V_open is D), vo at row 2's (the dollar fill), v2 at the end (row 3 closes where row 2 does)
+    np.testing.assert_allclose(res.attrs["trade_returns"], [vo / D - 1.0, v2 / vo - 1.0], rtol=1e-13, atol=0)
+    validate_result(res, panel)
     DL.check_book(res, panel, costs)
     DL.check_dollars(res, panel, costs)
 
@@ -367,6 +404,25 @@ def test_dollar_orders_are_refused_with_pinned_messages():
     assert res["position"].iloc[-1] == pytest.approx(1.0, abs=1e-15)
 
 
+def test_a_target_order_costing_exactly_the_whole_wallet_raises_in_both_engines():
+    """Two legs of 5,000 USD of gas on 10,000 USD with no fee or slippage: k is exactly 1.0, which leaves nothing.
+    ``portfolio._simulate`` refuses it (TESTING.md #39), and so does the copy (#94)."""
+    gas = Costs(pool_fee_bps=0.0, slippage_bps=((1.0, 0.0),), gas_usd_per_trade=5000.0)
+    assert gas.rate(5000.0) == 0.0 and gas.gas_fraction(10_000.0) == 0.5
+    panel = random_panel(30, 6)
+    message = r"costs of the fill on .* are 100\.0% of a portfolio worth 1e\+04 USD"
+    with pytest.raises(ValueError, match=message):
+        pf._simulate(panel, gas, lambda t, w: (0.5, 0.3) if t == 0 else None)
+    with pytest.raises(ValueError, match=message):
+        DL.simulate(panel, gas, lambda t, w, v: (0.5, 0.3) if t == 0 else None)
+    # one ulp less gas is paid: both engines fill it, bit for bit
+    less = replace(gas, gas_usd_per_trade=float(np.nextafter(5000.0, 0.0)))
+    same(
+        DL.simulate(panel, less, lambda t, w, v: (0.5, 0.3) if t == 0 else None),
+        pf._simulate(panel, less, lambda t, w: (0.5, 0.3) if t == 0 else None),
+    )
+
+
 def test_a_target_order_the_wallet_cannot_pay_raises_as_simulate_does():
     panel = panel_on([100.0] * 4, [50.0] * 4)
     costs = replace(HEAVY, gas_usd_per_trade=3000.0, capital_usd=5000.0)
@@ -401,6 +457,9 @@ def test_mixed_runs_equal_an_independent_book_and_dollar_orders_never_sell(seed,
     kinds = dict(zip((res.attrs["orders"] + 1).tolist(), res.attrs["order_kinds"].tolist(), strict=True))
     dollar_rows = [b for b in fills["bar"].tolist() if kinds[b] == "dollar"]
     assert set(fills.loc[fills["bar"].isin(dollar_rows), "side"]) <= {"buy"}
+    assert res.attrs["n_trades"] == len(want["fill_open"])
+    np.testing.assert_allclose(res.attrs["trade_returns"], want["trade_returns"], rtol=0, atol=1e-12)
+    validate_result(res, panel)
     DL.check_book(res, panel, costs)
     DL.check_dollars(res, panel, costs)
 
@@ -458,6 +517,20 @@ def test_check_dollars_and_check_book_fire_on_a_broken_result():
     p.loc[p.index[row], "position"] -= 1e-8
     with pytest.raises(DL.ConsistencyError, match="the USDC fell by"):
         DL.check_dollars(p, panel, COSTS)
+    # a one-legged dollar order (BTC only): the coin it did not buy must not move (#94)
+    one_panel = random_panel(20, 4, (0.05, 0.05), (0.02, 0.02))
+
+    def one_leg(t, w, v):
+        return (0.2, 0.2) if t == 0 else (DL.Dollars(usd=(800.0, 0.0), targets=(0.0, 0.0)) if t == 3 else None)
+
+    one = DL.simulate(one_panel, COSTS, one_leg)
+    assert one.attrs["fills"].query("bar == 4")["asset"].tolist() == ["BTC"]
+    DL.check_dollars(one, one_panel, COSTS)
+    moved = one.copy()
+    moved.attrs = one.attrs
+    moved.loc[moved.index[4], "w_ETH"] += 1e-8
+    with pytest.raises(DL.ConsistencyError, match="row 4: the ETH units moved by other than"):
+        DL.check_dollars(moved, one_panel, COSTS)
     with pytest.raises(ValueError, match="costs must be a Costs instance"):
         DL.check_dollars(res, panel, None)
     with pytest.raises(ValueError, match="costs must be a Costs instance"):
@@ -489,6 +562,33 @@ def test_check_dollars_and_check_book_fire_on_a_broken_result():
     t2.loc[t2.index[quiet], "turnover"] = 0.1
     with pytest.raises(DL.ConsistencyError, match="a fill row follows no order"):
         DL.check_book(t2, panel, COSTS)
+
+
+def test_a_dollar_order_filled_on_the_last_row_is_checked_like_any_other():
+    """A dollar order decided at close n-2 fills on the last row; every part of check_dollars covers it (#94)."""
+    panel = random_panel(8, 9, (0.05, 0.05), (0.03, 0.03))
+    last = len(panel) - 1
+
+    def decide(t, w, v):
+        return DL.Dollars(usd=(600.0, 400.0), targets=(0.12, 0.08)) if t == last - 1 else None
+
+    res = DL.simulate(panel, COSTS, decide)
+    assert res.attrs["fills"]["bar"].tolist() == [last, last]
+    DL.check_dollars(res, panel, COSTS)
+    for col, delta, message in (
+        ("position", -1e-8, "the USDC fell by"),
+        ("w_BTC", 1e-8, "the BTC units moved by other than"),
+        ("w_ETH", -1e-8, "the ETH units moved by other than"),
+    ):
+        broken = res.copy()
+        broken.attrs = res.attrs
+        broken.loc[broken.index[last], col] += delta
+        with pytest.raises(DL.ConsistencyError, match=f"row {last}: {message}"):
+            DL.check_dollars(broken, panel, COSTS)
+    fills = res.attrs["fills"].copy()
+    fills.loc[fills.index[0], "units"] *= 1.0 + 1e-11
+    with pytest.raises(DL.ConsistencyError, match=f"row {last}: the BTC leg's units are not"):
+        DL.check_dollars(_broken(res, fills=fills), panel, COSTS)
 
 
 def test_the_overlay_leaves_a_line_crossed_at_the_last_close_unfilled_as_protect_does():

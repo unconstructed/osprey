@@ -447,7 +447,11 @@ def check_dollars(result: pd.DataFrame, bars: pd.DataFrame, costs: Costs, tol: f
     :data:`UNITS_TOL` relative and ``cost = usd * rate(usd) + gas``; the USDC at close t+1 is the USDC at close t less
     the legs' USD, and each coin's USD at the open of t+1 rose by ``usd - cost`` (0 for a leg not sent), both to ``tol``
     of the wallet at close t (the units and USDC from the result's weights and ``wallet_values``). No dollar order
-    sells."""
+    sells.
+
+    The :data:`UNITS_TOL` check reads the fill log's units, which :func:`_fills` writes by that formula, so it catches
+    a log that is not the engine's; the units a coin actually received (from the weights) are held to ``tol`` of the
+    wallet, as is the USDC. :func:`check_book`, which replays the run in coin units and cash, holds both to 1e-12."""
     if not isinstance(costs, Costs):
         raise ValueError(f"check_dollars: costs must be a Costs instance, got {costs!r}")
     by_row = _orders_by_fill_row(result)

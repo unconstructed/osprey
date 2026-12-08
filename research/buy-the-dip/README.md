@@ -22,7 +22,7 @@ claims no edge.
   target-weight order filled at the next open, could sell a coin or spend more than its piece. The owner decided
   that a buy spends dollars and never sells, and approved the engine change and a rerun the same day. PLAN.md
   section 12, amendment R3: every buy is a dollar order (`lab/runner/dollars.py`), with new checks on every run
-  (TESTING.md #91-#93). Amendment run 1 reads the catalog R3 pins (snapshot `6914f1d7a5c206c8`) and the measured
+  (TESTING.md #91-#93; the build's review and its fixes, 2026-12-08: #94). Amendment run 1 reads the catalog R3 pins (snapshot `6914f1d7a5c206c8`) and the measured
   costs now in `config/costs.yaml`, so it differs from run 0 in both the order type and the costs. A1 for run 1:
   26.0-28.9 CPU-minutes. Run 0's results above stay on record, unchanged. Validate-window looks used: 0.
 - The committed record: run 0's [runs.csv](runs.csv) (one row per run), [decision.json](decision.json) and

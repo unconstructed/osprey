@@ -184,7 +184,10 @@ READINGS_PINNED = {
     "legs": "A leg of 0 USD is not sent. A leg whose cost reaches its size (cost >= usd) is not sent and its USD stays in "
     "USDC; the buys table's 'kept' holds the piece's USD of such legs (decided at close t, where the leg's USD and cost "
     "are known). When no leg is sent there is no order (reason ''). 'sent' is the piece's USD of the legs sent, "
-    "exactly the piece's USD spent; due = sent + kept + capped + blocked + unfilled up to rounding",
+    "exactly the piece's USD spent; due = sent + kept + capped + blocked + unfilled up to rounding. A first-buy leg "
+    "(s0 f_a V_0 at close 0) that is not sent stays in USDC and is recorded nowhere: the buys table holds the "
+    "pieces only and 'kept' only a piece's share of a leg (never reached on the plan's grid, whose first-buy legs are "
+    "375 USD or more)",
     "fill_log": "A dollar leg's fill-log row: side 'buy', usd and cost as above, units (usd - cost) / price, "
     "weight_before 0.0 and weight_after usd / V_open (so holdmix.money_metrics' V_open = usd / |weight change| holds to "
     "a rounding or two); see dollars.py",
@@ -694,7 +697,7 @@ def dip_buy(
     brake: protect.Brake | None = None,
     brake_signal: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """One run (a dip run or a twin), through ``protect.run_overlay`` (module docstring). ``params``: ``kind`` (one
+    """One run (a dip run or a twin), through ``dollars.run_overlay`` (module docstring). ``params``: ``kind`` (one
     of :data:`KINDS`), ``s0``, ``f``, ``min_cash``, ``max_coin`` (the Steady limits as read), ``Y``, ``Z``, ``X``,
     ``M`` (dip runs) or ``total`` (dca and lump twins, USD). ``signal``: the window's rows of :func:`dip_signal` (dip
     runs). ``brake`` and ``brake_signal`` (``protect.index_signal`` rows) put a protect-gains brake on top (tests).

@@ -25,6 +25,7 @@ from lab.runner import dipbuy as DB
 from lab.runner import dollars as DL
 from lab.runner import portfolio as pf
 from lab.runner import protect as P
+from lab.runner.interface import validate_result
 from lab.runner.reference import Costs
 
 LIM = {"min_cash": 0.20, "max_coin": 0.60}  # Steady's limits (section 4; test_portfolio pins the real file)
@@ -279,7 +280,9 @@ def one_pass(panel: pd.DataFrame, signal: pd.DataFrame | None, p: dict, costs: C
 
 
 def check_money(res, panel, costs) -> None:
-    """The book of coin units and cash (``dollars.check_book``) and R3's checks of every dollar order."""
+    """The backtest contract (``interface.validate_result``), the book of coin units and cash
+    (``dollars.check_book``) and R3's checks of every dollar order."""
+    validate_result(res, panel)
     DL.check_book(res, panel, costs)
     DL.check_dollars(res, panel, costs)
 
@@ -1712,7 +1715,12 @@ def test_a_leg_whose_cost_is_its_size_is_kept_in_usdc_and_one_ulp_more_is_sent()
         assert res.attrs["fills"]["usd"].tolist() == legs
         assert res.attrs["orders"].tolist() == ([0] if legs else [])
         assert list(res.attrs["reasons"]) == (["buy"] if legs else []) and row["reason"] == ("buy" if legs else "")
-        assert DB.run_measures(res, GAS_ONLY)["kept_usd"] == kept
+        m = DB.run_measures(res, GAS_ONLY)
+        assert m["kept_usd"] == kept and m["sent_usd"] == sent and m["ordered_usd"] == total
+        # a piece filled is one with a leg sent: an all-kept piece is neither filled nor an order (#94)
+        assert (m["pieces"], m["orders"]) == ((1, 1) if legs else (0, 0)), (total, f)
+        assert (m["first_order_days"] == 0.0) if legs else math.isnan(m["first_order_days"])
+        assert m["ladders"] == m["ladders_filled"] == 0  # a twin's pieces belong to no ladder
         if legs:
             check_money(res, flat(4), GAS_ONLY)
 
@@ -1722,11 +1730,22 @@ def test_a_first_buy_whose_legs_cannot_pay_their_gas_sends_nothing():
     costs = replace(GAS_ONLY, gas_usd_per_trade=1000.0)
     res = run(flat(5), params("hold", s0=0.3, f=0.5), costs)
     assert res.attrs["orders"].tolist() == [] and len(res.attrs["fills"]) == 0 and len(res.attrs["buys"]) == 0
+    m = DB.run_measures(res, costs)
+    assert (m["orders"], m["pieces"], m["kept_usd"], m["usdc_left"], m["F"]) == (0, 0, 0.0, 1.0, 0.0)
     sig = hand_signal(days(5), [1.0] * 5, [1.2] * 5)
     res = run(flat(5), params(s0=0.3, f=0.5), costs, signal=sig)
     row = buys(res)[0]
     assert res.attrs["orders"].tolist() == [] and row["reason"] == "" and row["sent"] == 0.0
     assert row["kept"] == math.fsum([0.5 * 0.1 * 3500.0, 0.5 * 0.1 * 3500.0])
+    # the ladder triggered and crossed line 1, but its piece was all kept: no ladder filled, no piece, no order, no
+    # knife (the knife runs from an order's fill row) and no first-order day (#94)
+    m = DB.run_measures(res, costs, sig)
+    assert (m["ladders"], m["ladders_filled"], m["orders"], m["pieces"]) == (1, 0, 0, 0)
+    assert math.isnan(m["knife_worst"]) and math.isnan(m["first_order_days"])
+    assert (m["kept_usd"], m["sent_usd"], m["ordered_usd"]) == (350.0, 0.0, 350.0)
+    (lad,) = DB.ladder_rows(res, sig)
+    assert (lad["crossed"], lad["orders"], lad["first_order"], lad["last_order"]) == (1, 0, -1, -1)
+    assert math.isnan(lad["knife"])
 
 
 KIND_STARTS = st.sampled_from([(k, s) for k in ("dip", "dip", "dca", "lump") for s in DB.STARTS])
