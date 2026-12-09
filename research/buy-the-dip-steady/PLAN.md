@@ -1,6 +1,6 @@
 # buy-the-dip-steady: pre-registration (a dip buyer that stays at Steady's risk)
 
-**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); waiting for the owner's answers (amendment O1).** Written 2026-12-09
+**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); the owner's answers recorded as amendment O1 (2026-12-09). Step 2 (build, run, audit) approved.** Written 2026-12-09
 by `quant-researcher`, at the owner's request of 2026-12-09
 ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-risk.md), question 3: "a gentler low-risk
 (Steady) version that stops buying at about 20% crypto"). This is step 1 of that job: the plan only. No code, no run
@@ -539,7 +539,19 @@ Already set by `risk-officer` in section 13, unless the owner objects: the ceili
 every Y, Z, X, M and f choice at a ceiling must fit for the ceiling to be Steady.
 
 **Amendments**
-- **O1 (2026-12-..)**: to be written: the plan reviews, section 13, the owner's answers and the readings they fix.
+- **O1 (2026-12-09)**: the owner's answers to the three questions above, in chat on 2026-12-09 ("Yes sure go ahead";
+  [record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-steady-plan.md)), with the plan reviews of
+  2026-12-09 (section 16: `risk-officer` and `backtest-auditor`, both "ready after fixes", 18 findings applied) and
+  section 13 as `risk-officer` set it (no objection from the owner). The readings fixed, which the code's
+  `READINGS_PINNED` must equal:
+  Decision reading: trim.
+  Fall measure: worst.
+  Ceiling fixes: always sent.
+  "trim" is section 4 (a)'s recommended reading (a rise above c is sold back to 2 points below c at the next daily
+  check; "stop buying only" is run as a description). "worst" is W, the largest F over a pool's two-year windows
+  (sections 1 and 9). "always sent" means ceiling sales are treated like Steady's limit fixes: never delayed by a
+  waiting period and outside any trade cap. The owner also gave the OK for step 2 at about 3.5 million tokens written.
+  This is the last change to sections 4, 5, 7, 9 and 13 (stop rule 10).
 - **A1 (2026-12-..)**: to be written: the timing and the projection.
 
 ## 13. Allowed range (`risk-officer`, 2026-12-09, candidate, set before any result)

@@ -17,9 +17,11 @@ claims no edge.
   ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-risk.md)), after `risk-officer`'s review
   ([2026-12-08](../../reports/risk-officer/2026-12-08-buy-the-dip-steady-fit.md)) found buy-the-dip's bad-case fall
   about twice Steady's budget.
-- **Next:** the owner answers PLAN.md section 12's three questions (sell back to the ceiling; judge the worst two-year
-  fall; ceiling sales always sent, like limit fixes) and gives an OK on step 2's estimate (about 3.5 million tokens
-  written); the answers are recorded as amendment O1; then the build, its review, the timing (A1), run 0 and one audit.
+- **2026-12-09: the owner said yes to all three questions** (sell back to the ceiling; judge the worst two-year fall;
+  ceiling sales always sent) and OK'd step 2 at about 3.5 million tokens
+  ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-steady-plan.md)); recorded as amendment O1.
+- **Next:** the build (`lab/runner/dipsteady.py`, `run.py` and their tests), one code review and a fix check, the test
+  tiers, the timing (A1), run 0 and one audit.
 - **Builds on:** [buy-the-dip](../buy-the-dip/README.md) (its plan, amendment R3's dollar buys, runs 0 and 1) and
   hold-mix-cap's falls ([RISK.md](../hold-mix-cap/RISK.md)). The engines `lab/runner/dipbuy.py` and
   `lab/runner/dollars.py` are not edited; this study gets its own `lab/runner/dipsteady.py` and `run.py`.
