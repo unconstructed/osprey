@@ -20,8 +20,10 @@ claims no edge.
 - **2026-12-09: the owner said yes to all three questions** (sell back to the ceiling; judge the worst two-year fall;
   ceiling sales always sent) and OK'd step 2 at about 3.5 million tokens
   ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-steady-plan.md)); recorded as amendment O1.
-- **Next:** the build (`lab/runner/dipsteady.py`, `run.py` and their tests), one code review and a fix check, the test
-  tiers, the timing (A1), run 0 and one audit.
+- **2026-12-09, the build:** `lab/runner/dipsteady.py`, `run.py` and their tests (61 and 116), two code reviews and
+  two fix checks on synthetic data (TESTING.md #99-#102). One plan conflict settled by amendment B1; the timing
+  recorded as amendment A1 (125.0 CPU-minutes, under the 240 limit).
+- **Next:** the test tiers on the commit, run 0 on the train years, the write-up and one audit.
 - **Builds on:** [buy-the-dip](../buy-the-dip/README.md) (its plan, amendment R3's dollar buys, runs 0 and 1) and
   hold-mix-cap's falls ([RISK.md](../hold-mix-cap/RISK.md)). The engines `lab/runner/dipbuy.py` and
   `lab/runner/dollars.py` are not edited; this study gets its own `lab/runner/dipsteady.py` and `run.py`.

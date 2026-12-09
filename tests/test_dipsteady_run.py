@@ -37,6 +37,7 @@ from lab.runner import dipsteady as DS
 from lab.runner import dollars as DL
 from lab.runner import holdmix as H
 from lab.runner import protect as P
+from lab.runner.portfolio import risk_limits
 from lab.runner.reference import Costs
 from lab.runner.steady import panel_hash
 from lab.validation import montecarlo
@@ -754,6 +755,25 @@ def test_the_checks_run_on_every_run_and_the_book_on_every_9th_run_of_a_block(de
     assert sorted(decided["calls"]["book"], key=repr) == sorted(want, key=repr)  # blocks run in task order
 
 
+def test_every_run_gets_its_ceiling_s_cash_floor_and_its_reading_s_fix_floor_as_read(decided):
+    """READINGS_PINNED['fix_floor'] and ['targets_check'] at the run level (#102): every run is handed Steady's limits
+    as read from the run's config copy, its ceiling's cash floor L_c and its reading. In trim the fix floor is L_c; in
+    stop buying only it is Steady's min cash as read (0.20, which stop rule 8 requires), never another floor. The
+    decided run's stop-buying-only runs send no fix, so a fix floor passed wrong there moves no logged number; this
+    records it from every run's own check. test_dipsteady.py holds a stop-buying-only fix judged at 0.20."""
+    limits = risk_limits("steady", decided["cfg"])
+    assert (limits["min_cash"], limits["max_coin"]) == (0.20, 0.60)
+    got, runs = decided["calls"]["ceilings"], decided["runs"]
+    assert len(got) == len(runs) == 344  # one check_run per run (the timing is stubbed)
+    want = sorted(((r, DS.CASH_FLOORS[c]) for r, c in zip(runs["reading"], runs["ceiling"], strict=True)), key=repr)
+    assert sorted(((g["reading"], g["cash_floor"]) for g in got), key=repr) == want
+    assert {g["reading"] for g in got} == {DS.TRIM, DS.STOP}
+    for g in got:
+        assert (g["min_cash"], g["max_coin"]) == (limits["min_cash"], limits["max_coin"])
+        assert g["min_usd"] == DS.MIN_SWAP_USD
+        assert g["fix_floor"] == (g["cash_floor"] if g["reading"] == DS.TRIM else limits["min_cash"])
+
+
 def test_events_that_move_across_ceilings_starts_or_costs_stop_the_run(tmp_path, monkeypatch, stub_timing):
     real = DS.events_hash
     monkeypatch.setattr(DS, "events_hash", lambda res: real(res) + str(res.attrs["start"][0]))
@@ -1321,10 +1341,11 @@ def _book_key(result, costs) -> tuple:
 
 
 def _patched_run(root: Path, *, seed: int, budget_pct, workers: int, extra=()) -> dict:
-    """A --fast dry run with the timing stubbed and the dollar checks and the book counted (workers 1 only)."""
+    """A --fast dry run with the timing stubbed, the dollar checks and the book counted and each run's ceiling and
+    limits recorded from ``check_run`` (workers 1 only)."""
     mp = pytest.MonkeyPatch()
-    calls = {"dollars": 0, "book": [], "d1": []}
-    real_dollars, real_book = DL.check_dollars, DL.check_book
+    calls = {"dollars": 0, "book": [], "d1": [], "ceilings": []}
+    real_dollars, real_book, real_check_run = DL.check_dollars, DL.check_book, DS.check_run
 
     def spy_dollars(*args, **kwargs):
         calls["dollars"] += 1
@@ -1334,6 +1355,11 @@ def _patched_run(root: Path, *, seed: int, budget_pct, workers: int, extra=()) -
         calls["book"].append(_book_key(result, costs))
         return real_book(result, bars, costs, *args, **kwargs)
 
+    def spy_check_run(result):
+        lim = result.attrs["limits"]
+        calls["ceilings"].append({**result.attrs["ceiling"], "min_cash": lim["min_cash"], "max_coin": lim["max_coin"]})
+        return real_check_run(result)
+
     cfg = copy_config(root / "cfg", budget_pct=budget_pct)
     out = root / "dry"
     try:
@@ -1341,6 +1367,7 @@ def _patched_run(root: Path, *, seed: int, budget_pct, workers: int, extra=()) -
         mp.setattr(R, "measure_throughput", lambda limits, config_dir, reps: dict(TINY_TIMING))
         mp.setattr(DL, "check_dollars", spy_dollars)
         mp.setattr(DL, "check_book", spy_book)
+        mp.setattr(DS, "check_run", spy_check_run)
         for target, attr, value in extra:
             mp.setattr(target, attr, value(calls) if callable(value) and attr == "d1" else value)
         assert R.main(dry(out, "--config-dir", str(cfg), workers=workers, seed=seed)) == 0

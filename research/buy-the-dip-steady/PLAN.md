@@ -1,6 +1,6 @@
 # buy-the-dip-steady: pre-registration (a dip buyer that stays at Steady's risk)
 
-**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); the owner's answers recorded as amendment O1 (2026-12-09). Step 2 (build, run, audit) approved.** Written 2026-12-09
+**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); the owner's answers recorded as amendment O1 (2026-12-09). Step 2 (build, run, audit) approved. Built, reviewed twice and fix-checked; amendments B1 (readings) and A1 (timing) recorded (2026-12-09).** Written 2026-12-09
 by `quant-researcher`, at the owner's request of 2026-12-09
 ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-risk.md), question 3: "a gentler low-risk
 (Steady) version that stops buying at about 20% crypto"). This is step 1 of that job: the plan only. No code, no run
@@ -360,7 +360,9 @@ checks on every run (`dollars.check_dollars`) and the book of coin units and cas
 (`dollars.check_book`); the counts of section 7 exactly, failures included. New:
 - **The ladder's events do not depend on anything but I.** `dipbuy.events_hash` is equal across every run of the same
   source, f, setting and window: every ceiling, start s0, reading, wallet size and cost level.
-- **Every order's nominal targets** pass `portfolio.check_targets` with min_cash = L_c, max_coin = 0.60 and h = 0.02.
+- **Every order's nominal targets** pass `portfolio.check_targets` with max_coin = 0.60 and h = 0.02: a buy's with
+  min_cash = L_c, a fix's with its own fix floor (L_c in trim; Steady's min cash in stop buying only), as amendment B1
+  reads it.
 - **Trim:** at every decision close t with 0 < t < the last close and cash < L_c (judged as the fix judges it), the
   order is a fix and no buy is sent; at the last close no order is decided.
 - **The minimum:** every sent buy leg's piece part is at least 10.0 USD; every held-back leg's piece part is under 10.0
@@ -552,7 +554,44 @@ every Y, Z, X, M and f choice at a ceiling must fit for the ceiling to be Steady
   (sections 1 and 9). "always sent" means ceiling sales are treated like Steady's limit fixes: never delayed by a
   waiting period and outside any trade cap. The owner also gave the OK for step 2 at about 3.5 million tokens written.
   This is the last change to sections 4, 5, 7, 9 and 13 (stop rule 10).
-- **A1 (2026-12-..)**: to be written: the timing and the projection.
+- **B1 (2026-12-09)**: readings the build pinned where this plan leaves room, settled by the lead before any run on
+  market data (the build's notes and code review: TESTING.md #99-#101). Each is in the code's `READINGS_PINNED`
+  (`lab/runner/dipsteady.py`) or `INTERPRETATIONS` (`run.py`), recorded in the start record and in the config hash. None
+  changes the decision reading (trim), the fall measure, the pools, the grid or section 13, and none was chosen after a
+  result: no run on market data exists.
+  1. **The targets check (sections 5 and 10).** "Every order's nominal targets pass `check_targets` with min_cash = L_c"
+     is read as: every **buy's** nominal targets pass with L_c, in both readings; a **fix's** targets pass with its own
+     fix floor, which is L_c under trim and Steady's min cash under "stop buying only" (section 4 (a), where a fix goes
+     back to Steady's 22% cash and so cannot pass L_c). Under trim, the reading that decides, the two are one. B1
+     governs the wording of section 5, point 1; section 5's text is left as it stands, because O1 is the last change
+     to sections 4, 5, 7, 9 and 13 (stop rule 10). Section 10 cites B1.
+  2. **The minimum and R3's kept rule (section 5).** The minimum is judged first, on each coin's piece part after the
+     caps; then R3's `dollars.sends` on the whole leg (the first-buy part plus the part not held back). The twins' dca and
+     lump pieces face the same minimum, as section 5 says, so at 500 USD they hold back legs too; that is intended (the
+     comparison is with what a customer's own plan could send).
+  3. **Close 0's reason.** 'first+buy' when the piece is above 0 and a sent leg holds its part; otherwise 'first'.
+  4. **Active (D1.4).** A window is active when at least one ladder buy leg is sent; a held-back piece does not count.
+  5. **Past the buy stop and days above c (section 8).** A buy fill is past the stop when crypto right after its swaps,
+     at that open, is above c − h + `LIMIT_TOL`; every dollar fill counts, the first buy included. A day is above c by
+     the fix's own test (cash below L_c beyond `LIMIT_TOL`), in both readings.
+  6. **Stage 3 (section 7).** The "stop buying only" stage runs dip and hold runs only (43,120 runs, section 7's count);
+     T_hold is its only comparison.
+  7. **The events check (section 10)** compares `dipbuy.events_hash` across every ceiling, start s0, reading, wallet size
+     and cost level of the same source, f, setting and window.
+  8. **D3's Monte Carlo runs (section 9)** are the default's decision-pool runs and each ceiling's largest-W run on the
+     four trim fit pools, each rerun after the decision with its F checked bit for bit.
+  9. **The per-ceiling table "at the default" (section 9)** is θ\* of the trim headline run at each ceiling on the
+     decision pool; the other reading's table uses the same θ\*.
+  10. **MISSING (D1, D2).** A ceiling with no run in a fit pool is MISSING. D2's labels for a pool whose range is cut by
+      MISSING, and the headline's own MISSING cut, are as `READINGS_PINNED['d2']` states.
+  11. **Names.** The buys table's `held` column (piece parts held back by the minimum) is not the result's
+      `attrs['held']` (protect's held buy-backs); both are kept as named.
+- **A1 (2026-12-09)**: the timing, by the lead, on the reviewed build (`run.py --time`, synthetic bars only, 20
+  repetitions of each kind with every check, the measured costs). Three timings gave 125.0, 124.0 and 124.0
+  CPU-minutes for section 7's 291,008 runs and about 200 Monte Carlo reruns (a dip run 28.4 ms, dca 21.4, lump 17.7,
+  hold 16.0; the reruns 0.2 CPU-minutes); the largest is recorded. About 63 minutes on 2 workers, under stop rule 7's
+  limit. `runs.csv.gz` is about 46.4 bytes a row, about 13.5 MB for the plan's table, so the full table is the
+  tracked copy (section 14). A1 projection: 125.0 CPU-minutes.
 
 ## 13. Allowed range (`risk-officer`, 2026-12-09, candidate, set before any result)
 
@@ -688,6 +727,7 @@ No look at the data for this study yet.
 | Plan | 2026-12-09 | `quant-researcher` | No market data and no run table. Read: the owner's answers of 2026-12-09; `risk-officer`'s review of 2026-12-08 and its draft of 2026-11-25 (the derivation of k); BTD's PLAN.md and README; the summary, default and per-start bad-case tables of `run1/RESULTS.md` and its RUNLOG lines; hold-mix-cap's `RISK.md` section 3; `docs/app/features.md`'s buy-the-dip and "hold this mix" rows; the signatures and limit handling of `dipbuy.py`, `dollars.py` and `protect.py` (`overlaps`); `portfolio.risk_limits`; `config/risk_levels.yaml`. Counts and calendar arithmetic only |
 | Plan reviews | 2026-12-09 | `risk-officer`, `backtest-auditor` | Both: **ready after fixes**. Neither review's findings cite market data or a run table beyond the records already listed in section 2. See below |
 | Revision | 2026-12-09 | `quant-researcher` | No market data and no run table. Read, besides the plan: the two reviews' findings; `docs/app/features.md`'s label lines; the signature of `montecarlo.block_bootstrap_drawdowns` and the bootstrap settings of `lab/search/report.py`; BTD's `--fast` grid in its `run.py`; BTD's R2.1 and R2.3; the file size of BTD's committed `runs.csv`. Counts and calendar arithmetic only |
+| Build and code reviews | 2026-12-09 | `quant-researcher`, `backtest-auditor` | Synthetic data and stand-in folders only: no market bar, catalog, results folder or run record of this study read (TESTING.md #99-#102). The A1 timing ran on synthetic bars. Two reviews and two fix checks; one plan conflict, settled by amendment B1 |
 
 **The plan reviews of 2026-12-09.**
 - **`risk-officer`** (8 findings; verdict ready after fixes) filled section 13 as a candidate range. Changed: the 10 USD
