@@ -324,6 +324,12 @@ def test_no_look_ahead_on_portfolio_py(case, cut, prm):
 @example(case=("whipsaw", 4), wallet=500, stress=1.0, prm=BOTH_EDGES)
 @example(case=("scaled_up", 5), wallet=1_000_000, stress=1.0, prm=EDGE)
 @example(case=("ruin", 6), wallet=50, stress=1.0, prm={**ONE_COIN, "coin_share": 0.6, "btc_share": 0.5})
+@example(  # #103: a round-off BTC target; portfolio.py pays gas on its dust legs and is ruined, Nautilus never is
+    case=("calm", 0),
+    wallet=50,
+    stress=2.0,
+    prm={"coin_share": 0.05, "btc_share": 1.1754943508222875e-38, "band_rel": 0.02, "every": 1},
+)
 def test_a_steady_customer_on_nautilus(case, wallet, stress, prm):
     """nautilus_portfolio.run(portfolio.rebalance) equals portfolio.rebalance (documented differences aside), keeps
     the limits the same way, and refuses a fill it cannot pay on the same bar with the same message."""
@@ -337,14 +343,26 @@ def test_a_steady_customer_on_nautilus(case, wallet, stress, prm):
     except ValueError as exc:
         match = REFUSAL.fullmatch(str(exc))
         assert match is not None, exc
-        with pytest.raises(ValueError) as nt_exc:
-            NP.run(P.rebalance, params, panel, costs)
-        nt_match = REFUSAL.fullmatch(str(nt_exc.value))
-        assert nt_match is not None, nt_exc.value
-        if nt_match[1] != match[1]:  # only after a leg Nautilus never sends (portfolio.py paid its gas)
-            cut, before = RUN_CHECKED(P.rebalance, params, panel, costs)
-            ro = round_off_bars(before)
-            assert ro and pd.Timestamp(nt_match[1]) > cut.index[ro[0]], (str(exc), str(nt_exc.value))
+        try:
+            nt = NP.run(P.rebalance, params, panel, costs)
+        except ValueError as nt_exc:
+            nt_match = REFUSAL.fullmatch(str(nt_exc))
+            assert nt_match is not None, nt_exc
+            if nt_match[1] == match[1]:
+                return
+            nt_when = pd.Timestamp(nt_match[1])
+        else:  # Nautilus paid every fill to the end: only after a leg Nautilus never sends (TESTING.md #103)
+            check_limits(nt)
+            nt_when = None
+        # Only after a leg Nautilus never sends (portfolio.py paid its gas): portfolio.py's ruin comes earlier, or
+        # never comes on Nautilus within the panel (a round-off target such as BTC at 0.05 x 1.2e-38, #103).
+        cut, before = RUN_CHECKED(P.rebalance, params, panel, costs)
+        ro = round_off_bars(before)
+        assert ro, (
+            str(exc),
+            "Nautilus " + ("paid every fill" if nt_when is None else f"refused on {nt_when}"),
+        )
+        assert nt_when is None or nt_when > cut.index[ro[0]], (str(exc), str(nt_when))
         return
     nt = NP.run(P.rebalance, params, panel, costs)
     check_parity(ref, nt, fixed_point_bound(panel, ref, wallet))
