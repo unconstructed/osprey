@@ -1,1 +1,2 @@
 {"commit": "38ada5548cd1fc39af2eca0d0a97220be98d9f28", "config_hash": "142ecf83463907916d828c513419e58cb0e07bfa28db575df041dbf4e29db2d4", "data": "real", "dirty": false, "fast": false, "out_dir": "/home/user/osprey/results/buy-the-dip-steady", "run": 0, "script": "run.py", "snapshot_id": "6914f1d7a5c206c8", "utc": "2026-12-09T07:46:19.140062+00:00"}
+{"data": "real", "event": "complete", "run": 0, "script": "run.py", "utc": "2026-12-09T08:36:52.370062+00:00"}
