@@ -172,6 +172,14 @@ def test_the_amendment_guard_reads_a_complete_stand_in_plan():
     assert R.prior_amendments(stand_in_plan(a1="- **A1 (2026-12-10)**: x.\n\n  A1 projection: 240 CPU-minutes.\n"))
     one_line = "- **O1 (2026-12-09)**: Decision reading: trim. Fall measure: worst. Ceiling fixes: always sent.\n"
     assert R.prior_amendments(stand_in_plan(o1=one_line))["readings"]["ceiling_fixes"] == "always sent"
+    # the list ends at '## 13.': an O1 or A1 item in section 13 or after it is never read
+    later = (
+        "- **A1 (2026-12-11)**: a second timing, outside the list.\n  A1 projection: 500 CPU-minutes.\n"
+        "- **O1 (2026-12-12)**: other answers, outside the list.\n  Decision reading: stop buying only.\n"
+    )
+    got = R.prior_amendments(stand_in_plan(s13="The allowed values.\n" + later))
+    assert got["a1_projection"] == 31.5 and got["readings"]["decision_reading"] == "trim"
+    assert R.prior_amendments(stand_in_plan(a1="- **A1 (2026-12-10)**: x.\n  A1 projection: 0.5 CPU-minutes.\n"))
 
 
 @pytest.mark.parametrize(
@@ -197,8 +205,14 @@ def test_the_amendment_guard_reads_a_complete_stand_in_plan():
         (stand_in_plan(o1=O1_ITEM + "  Decision reading: trim.\n"), "exactly once"),
         (stand_in_plan(o1=O1_ITEM + "  (To Be Written later.)\n"), "amendment O1 still says 'to be written'"),
         (stand_in_plan(a1=A1_ITEM.replace("31.5", "240.5")), "is not at most 240"),
-        (stand_in_plan(a1=A1_ITEM.replace("31.5", "nan")), "is not at most 240"),
+        (stand_in_plan(a1=A1_ITEM.replace("31.5", "nan")), "is not a number"),
         (stand_in_plan(a1=A1_ITEM.replace("31.5", "about-30")), "is not a number"),
+        (stand_in_plan(a1=A1_ITEM.replace("31.5", "-5")), "is not a number"),
+        (stand_in_plan(a1=A1_ITEM.replace("31.5", "1_0")), "is not a number"),
+        (stand_in_plan(a1=A1_ITEM.replace("31.5", "1e2")), "is not a number"),
+        (stand_in_plan(a1=A1_ITEM.replace("31.5", "0")), "is not above 0"),
+        (stand_in_plan(a1=A1_ITEM.replace("31.5", "0.0")), "is not above 0"),
+        (stand_in_plan(a1=A1_ITEM + "  A1 projection: 31.5 CPU-minutes.\n"), "'A1 projection: <x> CPU-minutes.' once"),
         (stand_in_plan(a1="- **A1 (2026-12-10)**: the timing.\n"), "'A1 projection: <x> CPU-minutes.' once"),
         (stand_in_plan(heading=R.SECTION_13_HEADING.replace("candidate", "final")), "section 13's heading"),
         (stand_in_plan(s13="The values: to be filled.\n"), "section 13 still says 'to be filled'"),
@@ -267,12 +281,39 @@ def test_the_plan_s_counts_and_grids_are_pinned():
     assert not set(R.FORBIDDEN_CSV) & set(R.CSV_COLUMNS)
 
 
+SECTION_10_FILES = [  # section 10's config hash, lab/validation/*.py expanded, sorted
+    "config/costs.yaml",
+    "config/risk_levels.yaml",
+    "config/splits.yaml",
+    "lab/config.py",
+    "lab/data/catalog.py",
+    "lab/data/external.py",
+    "lab/data/loaders.py",
+    "lab/data/panel.py",
+    "lab/runner/dipbuy.py",
+    "lab/runner/dipsteady.py",
+    "lab/runner/dollars.py",
+    "lab/runner/holdmix.py",
+    "lab/runner/interface.py",
+    "lab/runner/portfolio.py",
+    "lab/runner/protect.py",
+    "lab/runner/reference.py",
+    "lab/runner/steady.py",
+    "lab/runner/trend.py",
+    "lab/validation/__init__.py",
+    "lab/validation/montecarlo.py",
+    "lab/validation/splits.py",
+    "lab/validation/stats.py",
+    "pyproject.toml",
+    "research/buy-the-dip-steady/PLAN.md",
+    "research/buy-the-dip-steady/run.py",
+    "uv.lock",
+]
+
+
 def test_the_hashed_files_and_the_config_hash_move_with_them(tmp_path, monkeypatch):
-    paths = R.frozen_paths()
-    for rel in ("lab/runner/dipsteady.py", "lab/runner/dipbuy.py", "lab/runner/dollars.py", "lab/runner/protect.py",
-                "lab/runner/portfolio.py", "lab/validation/montecarlo.py", "research/buy-the-dip-steady/PLAN.md",
-                "research/buy-the-dip-steady/run.py", "config/risk_levels.yaml", "uv.lock"):
-        assert rel in paths
+    assert R.frozen_paths() == SECTION_10_FILES
+    assert sorted(p.name for p in CONFIG_DIR.glob("*.yaml")) == ["costs.yaml", "risk_levels.yaml", "splits.yaml"]
     cfg = copy_config(tmp_path / "a", budget_pct="TBD")
     base = R.config_hash(R.file_hashes(cfg))
     other = copy_config(tmp_path / "b", budget_pct="TBD")
@@ -280,6 +321,13 @@ def test_the_hashed_files_and_the_config_hash_move_with_them(tmp_path, monkeypat
     changed = R.file_hashes(other)
     assert [k for k, v in changed.items() if v != R.file_hashes(cfg)[k]] == ["config/risk_levels.yaml"]
     assert R.config_hash(changed) != base
+    for name in ("costs.yaml", "splits.yaml"):  # the cost model and the splits every run reads
+        edited = copy_config(tmp_path / f"edit-{name}", budget_pct="TBD")
+        with (edited / name).open("a") as fh:
+            fh.write("# a comment added\n")
+        changed = R.file_hashes(edited)
+        assert [k for k, v in changed.items() if v != R.file_hashes(cfg)[k]] == [f"config/{name}"]
+        assert R.config_hash(changed) != base
     monkeypatch.setitem(R.INTERPRETATIONS, "stages", "another reading")
     assert R.config_hash(R.file_hashes(cfg)) != base
 
@@ -621,6 +669,24 @@ def test_a_wrong_row_count_or_a_window_close_missing_stops_the_run(tmp_path, mon
     assert summary["stop"]["rule"] == "2" and "BINANCE window 8" in summary["status"]
 
 
+def test_a_binance_panel_with_an_extra_row_stops_the_run(tmp_path, monkeypatch, stub_timing):
+    """Section 3's 1963 Binance rows: an extra close before 2017-08-18 leaves every window whole, so only Binance's
+    own row count can stop it (#74's case)."""
+    monkeypatch.setattr(R, "_block", lambda *a: pytest.fail("a backtest ran"))
+
+    def extra(inst, bars):
+        if "BINANCE" not in inst:
+            return bars
+        row = bars.iloc[[0]].copy()
+        row.index = pd.DatetimeIndex([pd.Timestamp("2017-08-17", tz="UTC")], name="ts").as_unit("us")
+        return pd.concat([row, bars])
+
+    monkeypatch.setattr(R, "synthetic_bar_loader", _reshaped(extra))
+    assert R.main(dry(tmp_path / "a")) == 3
+    summary = read_json(tmp_path / "a" / "run0" / "summary.json")
+    assert summary["stop"]["rule"] == "2" and "BINANCE: 1964 rows, expected 1963" in summary["status"]
+
+
 def test_load_panel_refusing_the_bars_is_stop_rule_2(tmp_path, monkeypatch, stub_timing):
     monkeypatch.setattr(R, "synthetic_bar_loader", _reshaped(lambda inst, bars: bars.iloc[::-1]))
     assert R.main(dry(tmp_path / "dry")) == 3
@@ -755,6 +821,21 @@ def test_a_lost_run_or_a_duplicated_run_id_stops_the_run_at_its_stage_s_count(tm
     assert R.main(dry(out)) == 3
     assert "two runs share a run id" in _stopped(out, stage_tables=True)["status"]
 
+    def one_more(stage, *rest):  # a run the plan does not count, with its own run id and window
+        got = real(stage, *rest)
+        if stage == 1:
+            extra = got["runs"].iloc[[0]].copy()
+            extra["run_id"] = extra["run_id"] + ":extra"
+            extra["window"] = 99
+            got["runs"] = pd.concat([got["runs"], extra], ignore_index=True)
+        return got
+
+    monkeypatch.setattr(R, "_block", one_more)
+    out = tmp_path / "d"
+    assert R.main(dry(out)) == 3
+    summary = _stopped(out, stage_tables=True)
+    assert "stage 1 logged 5 runs, expected 4" in summary["status"] and "stage2" not in summary["grid"]
+
 
 def test_a_hashed_file_that_changes_during_the_run_stops_it(tmp_path, monkeypatch, tiny, stub_timing):
     real = R.file_hashes
@@ -770,6 +851,26 @@ def test_a_hashed_file_that_changes_during_the_run_stops_it(tmp_path, monkeypatc
     monkeypatch.setattr(R, "file_hashes", changing)
     out = tmp_path / "dry"
     assert R.main(dry(out)) == 3
+    assert "a hashed file changed during the run" in _stopped(out, stage_tables=True)["status"]
+
+
+@pytest.mark.parametrize("name", ["costs.yaml", "splits.yaml"])
+def test_a_cost_or_split_file_that_changes_during_the_run_stops_it(tmp_path, monkeypatch, tiny, stub_timing, name):
+    cfg = copy_config(tmp_path / "cfg")
+    real = R.file_hashes
+    calls = {"n": 0}
+
+    def editing(config_dir=None):
+        calls["n"] += 1
+        if calls["n"] == 2:  # the check at the end: the run's own config copy changed meanwhile
+            with (cfg / name).open("a") as fh:
+                fh.write("# edited during the run\n")
+        return real(config_dir)
+
+    monkeypatch.setattr(R, "file_hashes", editing)
+    out = tmp_path / "dry"
+    assert R.main(dry(out, "--config-dir", str(cfg))) == 3
+    assert calls["n"] == 2
     assert "a hashed file changed during the run" in _stopped(out, stage_tables=True)["status"]
 
 
@@ -850,6 +951,53 @@ def test_a_failed_hold_or_twin_run_is_logged_and_its_dip_run_carries_no_comparis
     assert len(pd.read_parquet(out / "run0" / "failures.parquet")) == 2
 
 
+NEVER = R.Grid(
+    ceilings=(0.10,),
+    settings=((0.99, 0.05, 0.10, 1.00),),
+    starts=("A", "D"),
+    windows={"KRAKEN": (0,), "BINANCE": (48,)},
+    name="test-never",
+)
+
+
+def test_a_dip_run_with_no_order_has_its_twins_checked_against_hold(tmp_path, monkeypatch, stub_timing):
+    """Section 10: a dip run whose ladder ordered nothing has twins equal to hold bit for bit. run.py checks it only
+    by handing the window's and start's hold run to check_twin, and every dip run of the --fast grid orders something,
+    so this grid never triggers (a fall of 99%; #74's case)."""
+    monkeypatch.setattr(R, "FAST", NEVER)
+    calls, real = [], DB.check_twin
+
+    def spy(twin, total, hold=None):
+        calls.append((twin.attrs["kind"], total, hold))
+        return real(twin, total, hold)
+
+    monkeypatch.setattr(DB, "check_twin", spy)
+    assert R.main(dry(tmp_path / "a")) == 0
+    assert len(calls) == 2 * 2  # dca and lump at 2 starts: stage 1 only (Kraken 1x 5000, one window, one ceiling)
+    for kind, total, hold in calls:
+        assert total == 0.0 and hold is not None and hold.attrs["kind"] == "hold", kind
+    runs = pd.read_parquet(tmp_path / "a" / "run0" / "runs.parquet")
+    assert (runs[runs["kind"] == "dip"]["ordered_usd"] == 0.0).all() and (runs["status"] == DS.OK).all()
+    for _, g in runs[runs["stage"] == 1].groupby("start"):
+        (hold,) = g[g["kind"] == "hold"]["orders_hash"]
+        assert sorted(g[g["kind"].isin(["dca", "lump"])]["orders_hash"]) == [hold, hold]
+    # a hold result one ulp off its twins in its last return stops the run (stop rule 5)
+    real_hold = R._hold_run
+
+    def nudged(*args, **kwargs):
+        res, measures = real_hold(*args, **kwargs)
+        ret = res["ret"].to_numpy(dtype=float).copy()
+        ret[-1] = float(np.nextafter(ret[-1], 1.0))
+        res["ret"] = ret
+        return res, measures
+
+    monkeypatch.setattr(R, "_hold_run", nudged)
+    monkeypatch.setattr(DB, "check_twin", real)
+    out = tmp_path / "b"
+    assert R.main(dry(out)) == 3
+    assert "a twin of a run with no order differs from hold in ret" in _stopped(out)["status"]
+
+
 def test_a_grid_that_cannot_be_decided_records_why(tmp_path, monkeypatch, stub_timing):
     monkeypatch.setattr(R, "FAST", R.Grid(ceilings=(0.10,), settings=TINY.settings, starts=("A",),
                                           windows={"KRAKEN": (0,), "BINANCE": ()}, name="no-binance"))
@@ -908,6 +1056,14 @@ def test_the_committed_table_above_45_mb_is_the_decision_pool_only(tmp_path, mon
     table = pd.read_csv(io.BytesIO(gzip.decompress(part)))
     assert set(table["stage"]) == {1} and len(table) == 4
     assert len(pd.read_csv(io.BytesIO(gzip.decompress(full)))) == 9
+    # the boundary: a full table of exactly the limit's bytes is kept whole, one byte over is cut to stage 1
+    runs = pd.read_parquet(out / "run0" / "runs.parquet")
+    size = len(R.committed_table(runs)["full"])
+    monkeypatch.setattr(R, "COMMIT_LIMIT_BYTES", size)
+    assert R.committed_table(runs)["record"]["choice"] == "full"
+    monkeypatch.setattr(R, "COMMIT_LIMIT_BYTES", size - 1)
+    cut = R.committed_table(runs)["record"]
+    assert (cut["choice"], cut["rows"], cut["full_bytes"]) == ("decision pool only", 4, size)
 
 
 # ------------------------------------------------------------------------------------- amendment runs (dry)
@@ -1058,6 +1214,18 @@ def test_a_real_run_with_other_bars_stops_at_section_3_s_panel_hash(real_env, mo
     assert [e.get("event") for e in runlog(real_env["here"] / "RUNLOG.jsonl")] == [None, "stop rule 2"]
 
 
+def test_a_real_run_whose_binance_panel_alone_has_other_bars_stops_at_its_hash(real_env, monkeypatch):
+    """Kraken's panel hash made the synthetic panel's, Binance's left at section 3's: Binance's own hash stops the
+    run before any backtest (#74's second case)."""
+    monkeypatch.setattr(R, "_block", lambda *a: pytest.fail("a backtest ran"))
+    monkeypatch.setitem(R.PANEL_HASHES, "KRAKEN", panel_hash(panels(SEED)["KRAKEN"]))
+    assert R.main(real_args(real_env)) == 3
+    summary = read_json(real_env["out"] / "run0" / "summary.json")
+    assert summary["stop"]["rule"] == "2" and "BINANCE: panel hash" in summary["status"]
+    assert "KRAKEN" not in summary["status"] and not (real_env["out"] / "run0" / "decision.json").exists()
+    assert sorted(p.name for p in real_env["here"].iterdir()) == ["PLAN.md", "RUNLOG.jsonl"]  # nothing reported
+
+
 @pytest.mark.parametrize(
     "case",
     ["dirty", "placeholder", "bars", "snapshot", "unreadable", "budget30", "budgetTBD", "cpu", "fast", "config",
@@ -1205,6 +1373,9 @@ def _spy_d1(calls):
         calls["d1"].append(
             {name: None if f is None else sorted(set(f["window"].tolist())) for name, f in pools.items()}
         )
+        calls.setdefault("d1_ids", []).append(
+            {name: None if f is None else sorted(f["run_id"].tolist()) for name, f in pools.items()}
+        )
         return real(pools, budget, decision)
 
     return spy
@@ -1243,6 +1414,11 @@ def test_the_decided_run_logs_every_run_of_the_plan_s_rules(decided):
                                 want.add(f"{head}:{kind}:{tail}")
     assert len(want) == 344 and set(runs["run_id"]) == want and runs["run_id"].is_unique
     assert (runs["status"] == DS.OK).all()
+    # each run's year is the calendar year of its window's first close: window k's first close is the 2nd of month k
+    # counted from January 2017 (the close of the window's first day)
+    first = [pd.Timestamp(2017 + k // 12, k % 12 + 1, 2, tz="UTC") for k in runs["window"].tolist()]
+    assert pd.to_datetime(runs["first_close"], utc=True).tolist() == first
+    assert runs["year"].tolist() == [t.year for t in first]
     d = decided["decision"]
     assert d["counts"]["stage1"] == {"got": 156, "expected": 156} and d["counts"]["stage3"]["got"] == 60
     assert d["failed_runs"] == 0 and d["status"] == "decided" and d["grid"] == "fast"
@@ -1575,9 +1751,10 @@ def test_d3_the_monte_carlo_falls_and_the_ceiling_tables_are_recomputed_from_the
         for key in ("T_dca", "T_lump", "T_hold"):
             assert entry[key] == roundtrip(_describe(mine[key])), key
         assert entry["G"] == roundtrip(_describe(mine[mine["orders"] >= 1]["G"]))
-        for year, part in mine.groupby("year"):
+        years = 2017 + mine["window"] // 12  # by hand from the calendar, never the table's year column
+        for year, part in mine.groupby(years):
             assert entry["by_year"][str(year)]["T_hold"] == roundtrip(_describe(part["T_hold"]))
-        assert sorted(entry["by_year"]) == sorted(str(y) for y in set(mine["year"]))
+        assert sorted(entry["by_year"]) == sorted(str(y) for y in set(years.tolist()))
         for key in DS.D3_MEASURES:
             assert entry["measures"][key] == roundtrip(_med_max(mine[key])), key
         held = {kind: _held(pick(pick(trim[trim["kind"] == kind], s0=s0, f=f), **at)) for kind in ("dca", "lump")}
@@ -1762,6 +1939,22 @@ def test_the_boom_pool_runs_d1_on_the_windows_without_kraken_s_best_year(boom, m
     head, alone, labels, _ = my_decide(runs, kraken, 1.0, minimum=1)
     _same_d1(d["decided"]["alone"]["boom"], alone["boom"])
     assert (d["headline"]["ceiling_label"], d["headline"]["default_label"]) == labels
+    # the boom pool is the decision pool's dip runs (Kraken 1x 5000, trim) on the kept windows, and no other pool's
+    def dips_on_kept(pool, c=None):
+        f = runs[(runs["pool"] == pool) & (runs["reading"] == DS.TRIM) & (runs["kind"] == "dip")]
+        f = f[f["window"].isin(kept)]
+        return f if c is None else f[f["ceiling"] == c]
+
+    assert boom["calls"]["d1_ids"][5] == {"boom": sorted(dips_on_kept(DS.DECISION_POOL)["run_id"])}
+    # at a budget between the boom pool's W at ceiling 0.20 built from Kraken 1x and from Kraken 2x, the boom top
+    # depends on the pool it is built from; decide's is the one from Kraken 1x
+    w1, w2 = (float(dips_on_kept(name, 0.2)["F"].max()) for name in (DS.DECISION_POOL, "KRAKEN 2x 5000"))
+    b = (w1 + w2) / 2
+    monkeypatch.setattr(DS, "BOOM_MIN_WINDOWS", 1)
+    mine = my_decide(runs, kraken, b, minimum=1)[1]["boom"]
+    from_2x = my_d1({"boom": dips_on_kept("KRAKEN 2x 5000")}, b, "boom")
+    assert w1 < b < w2 and (mine["top"], from_2x["top"]) == (0.2, 0.1)
+    _same_d1(roundtrip(R.decide(runs, kraken, b)["alone"]["boom"]), mine)
     # the minimum at its boundary: 2 kept windows decide, a minimum of 3 makes the boom pool MISSING
     monkeypatch.setattr(DS, "BOOM_MIN_WINDOWS", 2)
     assert R.decide(runs, kraken, 1.0)["boom"]["missing"] is False

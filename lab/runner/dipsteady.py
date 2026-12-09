@@ -160,9 +160,12 @@ READINGS_PINNED = {
     "fix_floor": "Trim: the fix floor is L_c, judged by portfolio._breach_test(L_c, max_coin) (cash < L_c or a coin > "
     "max_coin, beyond LIMIT_TOL) and sold back by dipbuy.lambda_fix(w, L_c, max_coin). Stop buying only: the fix floor "
     "is Steady's min cash as read, so its fix is BTD's; the caps use L_c in both readings (section 4 (a))",
-    "targets_check": "A buy's nominal targets pass check_targets with min_cash = L_c, a fix's with the fix floor. "
-    "Section 10 says L_c for every order, which a stop-buying-only fix back to 22% cash cannot pass; in trim the two "
-    "floors are one",
+    "targets_check": "A buy's nominal targets pass check_targets with min_cash = L_c in both readings, a fix's with "
+    "the fix floor (L_c in trim, Steady's min cash as read in stop buying only). Sections 5 and 10 say L_c for every "
+    "order, but section 4 (a) (O1 is its last change) makes stop buying only's fix Steady's, back to 22% cash, and "
+    "such targets cannot pass check_targets with min_cash = L_c: read word for word, every stop-buying-only run with a "
+    "fix would stop the run (stop rule 5). In trim, the reading that decides, the two floors are one, so no decision "
+    "moves. A plan conflict for the lead's dated amendment before run 0",
     "minimum": "Each coin's piece part is f_a * piece, the piece after the caps (every piece due at the close added "
     "up). A part p with 0 < p < min_usd is held back (exactly min_usd is sent; a part of 0 is neither); the leg is the "
     "first-buy part (close 0) plus the part not held, and R3's dollars.sends then judges the whole leg",

@@ -191,7 +191,8 @@ INTERPRETATIONS = {
     "is that line and the indented lines after it, blank lines inside included, as keep-risk-steady's "
     "amendment_items); the O1 item holds each of 'Decision reading: <x>.', 'Fall measure: <x>.' and 'Ceiling fixes: "
     "<x>.' exactly once, x equal to READINGS_PINNED (word for word, case included); the A1 item holds 'A1 projection: "
-    "<x> CPU-minutes.' exactly once with x a finite number at most 240; neither item holds 'to be written' (any case); "
+    "<x> CPU-minutes.' exactly once with x a plain decimal number (digits with an optional fraction: no sign, no "
+    "underscore, no exponent, not nan or inf) above 0 and at most 240; neither item holds 'to be written' (any case); "
     "exactly one line starts '## 13.' and it is SECTION_13_HEADING, and section 13 (to the line starting '## 14.') "
     "holds no 'to be filled' (any case). Dry runs are exempt",
     "config_hash": "The config hash covers section 10's list (dipsteady.py, dipbuy.py, dollars.py, protect.py, "
@@ -616,11 +617,12 @@ def prior_amendments(plan_text: str) -> dict:
     got = re.findall(r"A1 projection: (\S+) CPU-minutes\.", items["A1"][0])
     if len(got) != 1:
         raise Refusal(f"stop rule 9: amendment A1 must hold 'A1 projection: <x> CPU-minutes.' once; found {got}")
-    try:
-        projection = float(got[0])
-    except ValueError as exc:
-        raise Refusal(f"stop rule 9: amendment A1's projection {got[0]!r} is not a number") from exc
-    if not (math.isfinite(projection) and projection <= CPU_MINUTES_MAX):
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", got[0]) is None:  # float() would also take '-5', '1_0', 'nan' and '1e2'
+        raise Refusal(f"stop rule 9: amendment A1's projection {got[0]!r} is not a number (digits, an optional fraction)")
+    projection = float(got[0])
+    if projection <= 0.0:
+        raise Refusal(f"stop rule 9: amendment A1's projection {got[0]} CPU-minutes is not above 0")
+    if projection > CPU_MINUTES_MAX:
         raise Refusal(
             f"stop rule 9: amendment A1's projection {got[0]} CPU-minutes is not at most {CPU_MINUTES_MAX:g}"
         )

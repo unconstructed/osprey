@@ -426,6 +426,11 @@ def test_a_fix_replaces_the_buy_due_at_its_close_and_on_the_last_close_nothing_i
     row = next(r for r in rows(res) if r["close"] == 30)
     assert (row["due"], row["blocked"], row["sent"], row["reason"]) == (100.0, 100.0, 0.0, "limit")
     assert res["position"].iloc[31] == pytest.approx(0.23, abs=1e-12)
+    # close 0's piece is capped to nothing (start C sits at the buy stop) and close 30's is blocked: parts of 0, so
+    # no buy leg and no held share (a part of 0 is neither sent nor held)
+    assert [(r["part_BTC"], r["part_ETH"]) for r in rows(res)] == [(0.0, 0.0), (0.0, 0.0)]
+    m = DS.run_measures(res, ZERO)
+    assert (m["buy_legs"], m["held_legs"]) == (0, 0) and math.isnan(m["held_share"])
     DS.check_run(res)
     check_money(res, _rise(60, 30), ZERO)
     end = srun(_rise(31, 30), p, ZERO)
@@ -449,6 +454,15 @@ def test_stop_buying_only_sells_nothing_until_steady_s_limit_and_holds_crypto_ab
     row = next(r for r in rows(stop) if r["close"] == 30)
     assert (row["capped"], row["sent"], row["blocked"]) == (100.0, 0.0, 0.0)
     assert x[41] == pytest.approx(0.78, abs=1e-12)
+    # READINGS_PINNED['targets_check'] (a plan conflict for the lead): section 10 says every order's targets pass
+    # check_targets with min_cash = L_c, but this fix is section 4 (a)'s Steady fix back to cash 0.22, which cannot;
+    # the run judges a fix at its own fix floor (Steady's 0.20 here) and passes check_run
+    fix = [k for k, (_, r) in enumerate(orders(stop)) if r == "limit"]
+    w = stop.attrs["order_targets"][fix[0]].tolist()
+    assert w == pytest.approx([0.39, 0.39], abs=1e-12)
+    with pytest.raises(ValueError, match="min_cash = 0.75"):
+        pf.check_targets(w[0], w[1], min_cash=0.75, max_coin=0.60, headroom=H)
+    pf.check_targets(w[0], w[1], min_cash=0.20, max_coin=0.60, headroom=H)
     for res in (trim, stop):
         DS.check_run(res)
         check_money(res, panel, ZERO)
@@ -947,6 +961,16 @@ def test_check_run_fires_on_a_broken_result():
     usd[first_buy, 0] += 1e-9
     with pytest.raises(DS.ConsistencyError, match="is not its first-buy part and sent part"):
         DS.check_run(_broken(res, order_usd=usd))
+    # stop buying only: a buy's targets are judged at L_c (0.75), not at the fix floor (Steady's 0.20). (0.30, 0)
+    # passes Steady's limits and fails L_c
+    stop = srun(panel, {**p, "reading": DS.STOP}, SMALL)
+    assert stop.attrs["ceiling"]["fix_floor"] == 0.20
+    DS.check_run(stop)
+    targets = stop.attrs["order_targets"].copy()
+    targets[next(k for k, (_, r) in enumerate(orders(stop)) if r == "buy")] = (0.30, 0.0)
+    pf.check_targets(0.30, 0.0, min_cash=0.20, max_coin=0.60, headroom=H)
+    with pytest.raises(DS.ConsistencyError, match=r"fails check_targets: .*min_cash = 0\.75"):
+        DS.check_run(_broken(stop, order_targets=targets))
 
 
 def test_the_step_s_book_and_targets_checks_raise(monkeypatch):
@@ -964,8 +988,9 @@ def test_the_step_s_book_and_targets_checks_raise(monkeypatch):
         srun(panel, p, SMALL)
     monkeypatch.setattr(DS._CeilingBook, "advance", original)
     monkeypatch.setattr(DS, "_cap", lambda w, amount, f, min_cash, max_coin: amount)  # the cap switched off
-    with pytest.raises(DS.ConsistencyError, match="the order's targets fail check_targets"):
-        srun(panel, p, SMALL)
+    for reading in DS.READINGS:  # a buy is judged at L_c (0.75) in both readings, never at stop buying only's 0.20
+        with pytest.raises(DS.ConsistencyError, match=r"the order's targets fail check_targets: .*min_cash = 0\.75"):
+            srun(panel, {**p, "reading": reading}, SMALL)
 
 
 def test_the_book_records_no_share_for_a_dollar_order_of_nothing():
@@ -1043,17 +1068,13 @@ def test_the_measures_by_hand():
     DS.check_run(res)
 
 
-def test_a_buy_fill_between_c_minus_h_and_c_is_past_the_stop_and_not_above_c():
+@pytest.mark.parametrize("reading", DS.READINGS)
+def test_a_buy_fill_between_c_minus_h_and_c_is_past_the_stop_and_not_above_c(reading):
     """Ceiling 0.20, start (0.10, 0.5), 1000 USD, no costs: close 2's piece of 90 USD is capped to 80 (nominal crypto
     0.18), and both coins open 10% up at row 3, so crypto right after the fill is (110 + 80) / 1010 = 0.188: past the
-    buy stop (c - h = 0.18) and below c, so no fix and no close above c."""
-    n = 8
-    idx = days(n)
-    closes = [100.0] * 3 + [110.0] * 5
-    opens = [100.0] * 3 + [110.0] * 5
-    panel = pf.make_panel({a: bars_on(idx, closes, opens) for a in pf.ASSETS}, snapshot_id="hand")
-    sig = hand_signal(idx, [1.0, 1.0] + [0.9] * 6, [1.0] * n)
-    res = srun(panel, sp(setting=(0.10, 0.05, 0.1, 0.1), s0=0.10, f=0.5, floor=0.80), zero(1000.0), sig)
+    buy stop (c - h = 0.18) and below c, so no fix and no close above c. The stop is judged from the cash floor in
+    both readings (in stop buying only the fix floor is Steady's 0.20)."""
+    res, sig = _gap_up(110.0, zero(1000.0), reading)
     assert orders(res) == [(0, "first"), (2, "buy")]
     assert rows(res)[0]["sent"] == pytest.approx(80.0, abs=1e-12)
     assert res.attrs["after_buy"][1, 0] == 3.0
@@ -1065,11 +1086,104 @@ def test_a_buy_fill_between_c_minus_h_and_c_is_past_the_stop_and_not_above_c():
     DS.check_run(res)
 
 
+def _gap_up(up: float, costs: Costs, reading=DS.TRIM):
+    """The path of the test above with row 3 opening (and closing) at ``up``."""
+    n = 8
+    idx = days(n)
+    closes = [100.0] * 3 + [up] * 5
+    panel = pf.make_panel({a: bars_on(idx, closes, closes) for a in pf.ASSETS}, snapshot_id="hand")
+    sig = hand_signal(idx, [1.0, 1.0] + [0.9] * 6, [1.0] * n)
+    p = sp(setting=(0.10, 0.05, 0.1, 0.1), s0=0.10, f=0.5, floor=0.80, reading=reading)
+    return srun(panel, p, costs, sig), sig
+
+
+GAS_1 = replace(Costs.zero(), gas_usd_per_trade=1.0, capital_usd=1000.0)
+
+
+@pytest.mark.parametrize(("up", "past"), [(110.0, 1), (102.3, 1), (102.0, 0)])
+def test_the_share_right_after_a_buy_is_over_the_wallet_after_its_costs(up, past):
+    """The path above with 1 USD of gas a leg. Right after a buy's swaps the wallet is its value at the open less the
+    legs' costs, so the share is the coins over coins plus USDC, by hand from the fill log: each coin's units so far
+    times the open, and 1000 USD less every leg's USD so far. At 102.3 the costs decide: the share is 0.18021, past
+    the stop (c - h = 0.18), while the coins over the value at the open before the costs give 0.17985."""
+    res, sig = _gap_up(up, GAS_1)
+    fills = res.attrs["fills"]
+    assert (fills["side"] == "buy").all() and sorted(set(fills["bar"].tolist())) == [1, 3]
+    after = res.attrs["after_buy"].tolist()
+    assert [row for row, _ in after] == [1.0, 3.0]
+    for row, share in after:
+        b = int(row)
+        upto = fills[fills["bar"].to_numpy() <= b]
+        coins = 0.0
+        for a in pf.ASSETS:  # each coin's units so far at its price at row b's open
+            here = fills[(fills["bar"].to_numpy() == b) & (fills["asset"].to_numpy() == a)]
+            coins += float(upto[upto["asset"] == a]["units"].sum()) * float(here["price"].iloc[0])
+        usdc = 1000.0 - math.fsum(upto["usd"].tolist())
+        paid = math.fsum(fills[fills["bar"].to_numpy() == b]["cost"].tolist())
+        assert paid == 2.0
+        assert share == pytest.approx(coins / (coins + usdc), abs=1e-15)
+        if b == 3 and up == 102.3:
+            assert coins / (coins + usdc) > 0.18 + 1e-4 and coins / (coins + usdc + paid) < 0.18 - 1e-4
+    m = DS.run_measures(res, GAS_1, sig)
+    assert m["buys_past_stop"] == past and m["fixes"] == 0
+    DS.check_run(res)
+
+
 def test_a_run_with_no_buy_leg_has_no_held_share_and_no_share_after_a_buy():
     res = srun(flat(10), sp("hold", s0=0.0), ZERO)
     m = DS.run_measures(res, ZERO)
     assert math.isnan(m["held_share"]) and math.isnan(m["crypto_after_buy_max"])
     assert (m["buy_legs"], m["held_legs"], m["fixes"], m["busiest_orders_30d"], m["buys_past_stop"]) == (0, 0, 0, 0, 0)
+
+
+def test_buy_legs_count_only_parts_above_0():
+    """A dca twin at ceiling 0.10 from start B (0, 0.75), 1200 USD in 12 pieces, a 500 USD wallet at the measured
+    costs: 5 pieces are capped to nothing (parts of 0, no buy leg), 2 are sent and the rest held back. With f = 0.75
+    a piece above 0 has two parts above 0, so the buy legs are twice the pieces left after the caps."""
+    res = srun(random_panel(730, 4), sp("dca", s0=0.0, f=0.75, floor=0.90, total=1200.0), SMALL)
+    b = res.attrs["buys"]
+    piece = (b["sent"] + b["held"] + b["kept"]).to_numpy()  # each piece after the caps
+    parts = b[["part_BTC", "part_ETH"]].to_numpy()
+    assert int((piece == 0.0).sum()) == 5 and (parts[piece == 0.0] == 0.0).all()
+    assert int((b["sent"].to_numpy() > 0.0).sum()) == 2
+    m = DS.run_measures(res, SMALL)
+    assert m["buy_legs"] == 2 * int((piece > 0.0).sum()) == 14
+    assert m["held_legs"] == int(b["held_BTC"].sum()) + int(b["held_ETH"].sum()) == 12
+    assert m["held_share"] == 12 / 14
+
+
+def test_a_fix_s_buy_leg_is_not_counted_in_the_usd_sold():
+    """A hold from (0.23, 0.5) at ceiling 0.25 with no costs: 5.75 units of each coin at 100. Both coins close at 150
+    on close 3 (crypto 1725 / 5575, above c), so the fix targets 0.115 of each; BTC opens at 90 on row 4 and ETH at
+    150, so the wallet is 3850 + 517.5 + 862.5 = 5230 and each target 601.45: the fix buys 83.95 USD of BTC and sells
+    261.05 USD of ETH. Only the sale is USD sold."""
+    n = 8
+    idx = days(n)
+    btc = bars_on(idx, [100.0] * 3 + [150.0] + [90.0] * 4, [100.0] * 4 + [90.0] * 4)
+    eth = bars_on(idx, [100.0] * 3 + [150.0] * 5, [100.0] * 4 + [150.0] * 4)
+    panel = pf.make_panel({"BTC": btc, "ETH": eth}, snapshot_id="hand")
+    res = srun(panel, sp("hold", s0=0.23, f=0.5, floor=0.75), ZERO)
+    assert orders(res) == [(0, "first"), (3, "limit")]
+    assert res.attrs["order_targets"][1].tolist() == pytest.approx([0.115, 0.115], abs=1e-12)
+    fix = res.attrs["fills"][res.attrs["fills"]["bar"] == 4]
+    assert fix[["asset", "side"]].values.tolist() == [["BTC", "buy"], ["ETH", "sell"]]
+    assert fix["usd"].tolist() == pytest.approx([83.95, 261.05], abs=1e-9)
+    m = DS.run_measures(res, ZERO)
+    assert m["fixes"] == 1 and m["fix_sold_usd"] == float(fix["usd"].iloc[1])
+    DS.check_run(res)
+
+
+def test_the_busiest_30_days_leave_out_a_first_only_order_and_count_a_first_plus_buy():
+    """A lump twin of 1000 USD at ceiling 0.25 on a doubling at close 10 (a fix there). From 8% crypto the first buy
+    and a piece are one order at close 0 ('first+buy'), counted: 2 orders in 30 days. From 23% the piece is capped to
+    nothing and close 0's order is the first buy alone ('first'), left out: 1."""
+    panel = _rise(40, 10)
+    both = srun(panel, sp("lump", s0=0.08, f=0.5, floor=0.75, total=1000.0), ZERO)
+    assert orders(both) == [(0, "first+buy"), (10, "limit")]
+    assert DS.run_measures(both, ZERO)["busiest_orders_30d"] == 2
+    alone = srun(panel, sp("lump", s0=0.23, f=0.5, floor=0.75, total=1000.0), ZERO)
+    assert orders(alone) == [(0, "first"), (10, "limit")]
+    assert DS.run_measures(alone, ZERO)["busiest_orders_30d"] == 1
 
 
 def test_the_busiest_30_days_count_both_ends_of_the_span():
@@ -1221,6 +1335,17 @@ def test_the_default_by_the_median_delta_sent_with_ties_at_1e_12():
     for pair, picked in (((s[0], s[1]), s[1]), ((s[0], s[2]), s[2]), ((s[0], s[3]), s[3]), ((s[0], s[4]), s[0])):
         d = DS.default_setting(table(ceilings=(0.10,), settings=pair))
         assert d["default"] == picked and sorted(d["candidates"]) == sorted(pair)
+    # the keys' order: each tied pair differs in two keys in opposite directions, so Y comes before Z, Z before X
+    # and X before M; the first of each pair is picked, whichever comes first in the table, by D1 too
+    for first, second in (
+        ((0.20, 0.05, 0.05, 0.25), (0.10, 0.20, 0.05, 0.25)),
+        ((0.10, 0.10, 0.05, 0.25), (0.10, 0.05, 0.25, 0.25)),
+        ((0.10, 0.05, 0.25, 1.00), (0.10, 0.05, 0.10, 0.25)),
+    ):
+        for pair in ((first, second), (second, first)):
+            assert DS.default_setting(table(ceilings=(0.10,), settings=pair))["default"] == first
+            out = DS.d1({"P": table(settings=pair)}, 0.35, "P")
+            assert out["top"] == 0.25 and out["default"] == first
 
 
 def test_no_default_and_a_missing_default():
@@ -1247,6 +1372,10 @@ def test_c_star_is_the_lowest_fit_pool_s_top_and_the_labels_in_their_order():
     assert out["ceiling_label"] == f"NOT ROBUST ({', '.join(moved)})"
     assert out["binding"] == ["BINANCE 1x 5000"]
     assert out["pools"] == {**dict.fromkeys(DS.POOLS, 0.25), "BINANCE 1x 5000": 0.15, "boom": 0.25}
+    # a boom pool with the headline's top too is not binding: binding names the fit pools only
+    boom_too = {**alone, "boom": DS.d1({"boom": pools["BINANCE 1x 5000"]}, 0.35, "boom")}
+    out = DS.d2(head, boom_too)
+    assert out["pools"]["boom"] == 0.15 == out["ceiling"] and out["binding"] == ["BINANCE 1x 5000"]
     # NOT ROBUST lists the moved pools, then the MISSING ones
     alone["KRAKEN 1x 500"] = None
     assert DS.d2(head, alone)["ceiling_label"].startswith("NOT ROBUST (KRAKEN 1x 5000: 0.25, KRAKEN 2x 5000: 0.25, boom: 0.25, KRAKEN 1x 500: MISSING")
@@ -1314,6 +1443,12 @@ def test_the_run_with_the_largest_w_and_its_tie_order():
     assert DS.worst_run({"second": c}, 0.15)["f"] == 0.5
     failed = put(table(), "status", "failed", ceiling=0.15)
     assert DS.worst_run({"x": put(failed, "F", 0.9, ceiling=0.15)}, 0.15) is None
+    # start B (0, 0.75) before start C (0.13, 0.5): (s0, f) ascending, s0 before f
+    bc = table(starts=((0.0, 0.75), (0.13, 0.5)))
+    for s0, f in ((0.13, 0.5), (0.0, 0.75)):
+        bc = put(bc, "F", 0.3, ceiling=0.15, **at(SA), s0=s0, f=f, window=2)
+    w = DS.worst_run({"P": bc}, 0.15)
+    assert (w["s0"], w["f"], w["window"]) == (0.0, 0.75, 2)
 
 
 def test_the_monte_carlo_runs_and_the_ceiling_table():
@@ -1344,6 +1479,9 @@ def test_the_monte_carlo_runs_and_the_ceiling_table():
     hole = {"P": put(table(), "F", 0.4, ceiling=0.15, window=0)}
     flags = [r["fits_above_a_failure"] for r in DS.ceiling_table(hole, 0.35, DS.NO_DEFAULT)]
     assert flags == [False, False, True, True]
+    gap = DS.ceiling_table({"P": put(table(), "status", "failed", ceiling=0.15, window=0)}, 0.35, DS.NO_DEFAULT)
+    assert [r["outcome"] for r in gap] == [DS.FITS, DS.MISSING, DS.FITS, DS.FITS]
+    assert not any(r["fits_above_a_failure"] for r in gap)  # a MISSING ceiling below is not a failure
     empty = {"P": put(table(), "status", "failed", ceiling=0.10)}
     assert DS.ceiling_table(empty, 0.35, DS.NO_DEFAULT)[0]["worst"] is None
 
