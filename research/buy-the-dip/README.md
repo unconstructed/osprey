@@ -36,6 +36,11 @@ claims no edge.
   run 1 is the reported result, with no third run; `risk-officer` reviews whether the template belongs at Steady
   (its bad case is about twice Steady's budget); the app gets a minimum buy size, its value to be proposed by
   `risk-officer` (QA finding Q14).
+- Owner's answers, 2026-12-09 ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-risk.md)), after `risk-officer`'s
+  [review](../../reports/risk-officer/2026-12-08-buy-the-dip-steady-fit.md): the template is not a Steady tool (no setting
+  kept its bad-case fall within 35%); it is shown under the level its past fall fits, on run 1's numbers only
+  Explorer; a Steady version that stops buying at about 20% crypto is to be pre-registered as a new study
+  (token estimate first); the app's minimum buy size is 10 USD per swap (`docs/app/features.md`).
 - R3 (2026-12-07): QA finding Q6 showed that a ladder buy, a target-weight order filled at the next open, could
   sell a coin or spend more than its piece. The owner decided
   that a buy spends dollars and never sells, and approved the engine change and a rerun the same day

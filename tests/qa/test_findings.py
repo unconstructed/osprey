@@ -294,20 +294,9 @@ def test_q13_behind_a_brake_an_all_usdc_customer_s_buy_back_buys_crypto_back():
     assert all(v.sum() > 0 for v in backs), "'after a sale it buys back automatically' (docs/app/features.md)"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Q14: a capped dip-ladder buy of a few cents is still sent and pays more gas than it buys",
-)
-def test_q14_no_ladder_order_pays_more_gas_than_it_buys():
-    """Since amendment R3 (2026-12-07) a dollar leg whose cost reaches its size is not sent, so the first form of
-    this test (every order sent at least 2 x gas) passes; a leg a little larger is still sent and buys less coin than
-    the gas it pays, which is the finding (the owner decides Q14)."""
-    panel = S.panel("whipsaw", 0)
-    costs = H.costs_at(5000)
-    p = {"kind": "dip", "Y": 0.10, "Z": 0.001, "X": 0.25, "M": 1.0, "s0": 0.0, "f": 0.5, **H.limit_params()}
-    fills = DB.dip_buy(p, panel, costs, DB.dip_signal(panel, 0.5)).attrs["fills"]
-    bought = fills["usd"] - fills["cost"]  # the coin each leg adds, in USD at the open
-    assert (bought >= costs.gas_usd_per_trade).all()
+# Q14 (a capped dip-ladder buy of a few cents was sent and paid more gas than it bought) was closed on 2026-12-09 by
+# the owner's decision: a 10 USD minimum per swap in the app, with no lab code change. Its test is now the plain
+# regression test tests/qa/test_qa_dipbuy.py::test_q14_the_app_s_10_usd_minimum_holds_back_every_swap_worth_less_than_its_gas.
 
 
 # Q15 (features.md said the buy-the-dip study was not yet run) was fixed on 2026-12-07; its test is now the plain

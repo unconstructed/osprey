@@ -440,6 +440,47 @@ def test_the_app_docs_say_the_buy_the_dip_study_has_run():
     assert "[AUDIT.md](../../research/buy-the-dip/AUDIT.md)" in row
 
 
+def test_q14_the_app_s_10_usd_minimum_holds_back_every_swap_worth_less_than_its_gas():
+    """QA finding Q14 (round 1; closed 2026-12-09 by the owner's decision, with no lab code change; TESTING.md #98).
+    A capped ladder buy of a few cents was sent and bought less coin than the gas it paid. The owner set a minimum
+    buy size in the app: each swap a buy sends must be at least 10 USD, a smaller part stays in USDC, limit fixes are
+    always sent, and the 10 USD is checked again whenever gas is re-measured (docs/app/features.md, the buy-the-dip
+    row; reports/director/2026-12-09-owner-answers-buy-the-dip-risk.md).
+
+    The lab's engine keeps its tested rule (a leg whose cost reaches its size is kept in USDC), so the finding's legs
+    still occur there. This test pins three things: the rule is in the app plan; every leg of Q14's whipsaw case
+    that buys less coin than its gas is under 10 USD, so the app would hold it back; and every buy leg of 10 USD or
+    more buys at least its gas. It also pins the rule's premise: at the gas in config/costs.yaml, gas is at most
+    1.5% of a 10 USD swap. If gas is re-measured higher, this fails, and the minimum is checked again, as the rule
+    says."""
+    (row,) = [
+        line
+        for line in (ROOT / "docs" / "app" / "features.md").read_text().splitlines()
+        if line.startswith("| Buy-the-dip rule")
+    ]
+    for words in (
+        "Minimum buy size (owner, 2026-12-09):",
+        "must be at least 10 USD",
+        "it stays in USDC",
+        "Limit fixes are always sent",
+        "checked again whenever gas is re-measured",
+    ):
+        assert words in row, words
+
+    costs = H.costs_at(5000)
+    assert costs.gas_usd_per_trade / 10.0 <= 0.015
+
+    panel = S.panel("whipsaw", 0)
+    p = {"kind": "dip", "Y": 0.10, "Z": 0.001, "X": 0.25, "M": 1.0, "s0": 0.0, "f": 0.5, **H.limit_params()}
+    fills = DB.dip_buy(p, panel, costs, DB.dip_signal(panel, 0.5)).attrs["fills"]
+    buys = fills[fills["side"] == "buy"]
+    bought = buys["usd"] - buys["cost"]  # the coin each leg adds, in USD at the open
+    small = buys[bought < costs.gas_usd_per_trade]
+    assert len(small) > 0, "the finding's legs still occur in the lab's engine, which keeps its tested rule"
+    assert (small["usd"] < 10.0).all()
+    assert (bought[buys["usd"] >= 10.0] >= costs.gas_usd_per_trade).all()
+
+
 def test_q6_a_ladder_buy_only_buys_and_uses_its_piece_of_cash():
     """Q6 (fixed by amendment R3, owner 2026-12-07; was a strict xfail in test_findings.py): a ladder buy spends
     dollars at the next open and never sells, on a gap up (BTC opens at 110.5, ETH at 59.5) and a gap down (both at
