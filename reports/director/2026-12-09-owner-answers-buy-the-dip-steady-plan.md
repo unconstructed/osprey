@@ -36,3 +36,15 @@ re-read from cache, over 8 to 12 hours. A leaner option at about 2.5 million was
   well past the estimate, the lead stops and tells the owner (AGENTS.md "Token cost: warn first").
 
 Recorded in PLAN.md section 12 as amendment O1.
+
+## Later: the overrun (2026-12-10, in chat)
+
+Step 2 ran past its estimate: about 5 million tokens by the end of run 0, against about 3.5 million. The lead stopped
+before the write-up and audit and asked: "Go ahead with the write-up and audit in the lean version, at about 1 million
+more tokens?" (the lean version: one write-up and one independent audit, with no separate fact-check round; the full
+version about 2 million more). The owner answered:
+
+"yes go ahead lean version"
+
+So the write-up (RESULTS.md) and one `backtest-auditor` audit (AUDIT.md) run at about 1 million more tokens, about
+6 million for step 2 in all.
