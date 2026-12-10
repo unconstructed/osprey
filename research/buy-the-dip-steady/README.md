@@ -28,8 +28,12 @@ claims no edge.
   [AUDIT.md](AUDIT.md). The run PASS, the decision PASS (recomputed independently; 59 runs rerun bit for bit),
   RESULTS.md PASS after 18 small fixes, all applied. Cautions: the 25% ceiling has 3.4 points of room on the real
   path, and the default's Monte Carlo fall is above 35% in 9 to 16 of 49 windows per start (a description).
-- **Next:** `risk-officer` reads the result for the app (the range, the wording, the Monte Carlo caution); before the
-  app shows any number, a NautilusTrader rerun, which needs dollar orders in that engine first.
+- **For the app (owner, 2026-12-10):** `risk-officer`'s review ([2026-12-10](../../reports/risk-officer/2026-12-10-buy-the-dip-steady-range.md)) and the owner's answers
+  ([record](../../reports/director/2026-12-10-owner-answers-buy-the-dip-steady-range.md)): offer the 10%, 15% and 20%
+  ceilings only (25% left out for now, beyond the plan's rules, which keep all four); suggested start 20%, ladder
+  10/10/10/100, 75% BTC; the reshuffled fall shown next to the worst real fall; Auto-trade only. The plan's records
+  are unchanged.
+- **Next:** before the app shows any number, a NautilusTrader rerun, which needs dollar orders in that engine first.
 - **Builds on:** [buy-the-dip](../buy-the-dip/README.md) (its plan, amendment R3's dollar buys, runs 0 and 1) and
   hold-mix-cap's falls ([RISK.md](../hold-mix-cap/RISK.md)). The engines `lab/runner/dipbuy.py` and
   `lab/runner/dollars.py` are not edited; this study gets its own `lab/runner/dipsteady.py` and `run.py`.
