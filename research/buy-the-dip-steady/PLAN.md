@@ -1,6 +1,6 @@
 # buy-the-dip-steady: pre-registration (a dip buyer that stays at Steady's risk)
 
-**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); the owner's answers recorded as amendment O1 (2026-12-09). Step 2 (build, run, audit) approved. Built, reviewed twice and fix-checked; amendments B1 (readings) and A1 (timing) recorded (2026-12-09).** Written 2026-12-09
+**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); the owner's answers recorded as amendment O1 (2026-12-09). Step 2 (build, run, audit) approved. Built, reviewed twice and fix-checked; amendments B1 (readings) and A1 (timing) recorded (2026-12-09). Amendment N1 (2026-12-11) pre-registers the NautilusTrader rerun; no rerun exists yet.** Written 2026-12-09
 by `quant-researcher`, at the owner's request of 2026-12-09
 ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-risk.md), question 3: "a gentler low-risk
 (Steady) version that stops buying at about 20% crypto"). This is step 1 of that job: the plan only. No code, no run
@@ -592,6 +592,109 @@ every Y, Z, X, M and f choice at a ceiling must fit for the ceiling to be Steady
   hold 16.0; the reruns 0.2 CPU-minutes); the largest is recorded. About 63 minutes on 2 workers, under stop rule 7's
   limit. `runs.csv.gz` is about 46.4 bytes a row, about 13.5 MB for the plan's table, so the full table is the
   tracked copy (section 14). A1 projection: 125.0 CPU-minutes.
+- **N1 (2026-12-11)**: the NautilusTrader rerun, pre-registered by `quant-researcher` before any rerun or rerun code
+  exists (the owner's OK of 2026-12-11; revised the same day after `backtest-auditor`'s check), from the block "What
+  the NautilusTrader rerun must show" above, section 13, point 6, and the owner's answers of 2026-12-10
+  ([record](../../reports/director/2026-12-10-owner-answers-buy-the-dip-steady-range.md): offer 10%, 15% and 20%
+  only; suggested start 20%, Y 10%, Z 10%, X 10%, M 100%, 75% BTC; the reshuffled fall shown next to the worst real
+  fall; Auto-trade only). Written knowing run 0's results (RESULTS.md, AUDIT.md, `risk-officer`'s review of
+  2026-12-10); the runs below are the ones those rules and answers name. It changes no rule, reading, grid, pool,
+  ceiling or record of run 0, and nothing in it is chosen after a rerun result.
+  1. **The runs.** Trim only, with run 0's bars (snapshot `6914f1d7a5c206c8`), windows, costs, h = 0.02 and 10 USD
+     minimum, over every window of the four fit pools: Kraken 1x 5,000 USD (49), Kraken 2x 5,000 USD (49), Kraken 1x
+     500 USD (49) and Binance 1x 5,000 USD (41), 188 windows. Starts as section 4: A (0, 0.50), B (0, 0.75),
+     C (c − h, 0.50), D (c − h, 0.75), with c − h = 0.08, 0.13, 0.18, 0.23.
+     - **Section 9's default ladder** (Y, Z, X, M) = (0.10, 0.10, 0.10, 1.00) at ceilings 0.10, 0.15, 0.20 and 0.25,
+       starts A-D: 16 × 188 = **3,008 dip runs**. They hold run 0's default (0.25), the default ladder at each offered
+       ceiling, and the owner's suggested start (0.20, starts B and D: 376 runs).
+     - **The deepest ladder** (0.10, 0.20, 0.10, 1.00): run 0's combination with the largest W at every ceiling (start
+       C at 0.10, 0.20 and 0.25; start A at 0.15), at the same ceilings and all four starts: **3,008 dip runs**. On run
+       0 the worst run of any other setting falls 0.0002 (at 0.10) to 0.0048 (at 0.25) less.
+     - **dca-same twins of the suggested start** (0.20, default ladder, starts B and D, Kraken 1x 5,000 USD): **98
+       runs**, for T_dca (point 3). No other twin and no hold run: no reported number needs one.
+     - **Total: 6,114 NautilusTrader runs** (6,016 dip, 98 dca), plus **6,114 fresh reference runs**, one per pair
+       (point 2). Each pair matches run 0's run of the same pool, ceiling, setting, start, window and kind.
+  2. **The match rule** (fixed above). Run 0 logged per run only F, `events_hash` and `orders_hash`, so each pair's
+     reference side is a fresh `dipsteady.py` run of the same run, on the rerun's commit. That run must first reproduce
+     run 0's logged F and both hashes bit for bit, or the rerun stops (stop rule 5). Run 0's F is read from
+     `results/buy-the-dip-steady/run0/runs.parquet` (full precision; its SHA-256 in the rerun's start record), never
+     from the tracked `runs.csv.gz` or `summary.csv`, which round F to 6 significant digits (up to 5e-7 off, half the
+     tolerance). The Nautilus run then matches when |F − F_0| ≤ 1e-6, F_0 being run 0's logged F (F is a share of the
+     wallet, so this is 1e-6 of the wallet), and against the fresh reference run: the events (`dipbuy.events_hash`),
+     the order closes, each order's kind (dollar or target) and reason, and each buy leg's sent, held-back and kept
+     flags are equal, and each order leg's USD is within 1e-6 of the wallet's value at the order's close. Any gap is
+     triaged before any number is shown. It stands only if traced to a documented difference between the engines,
+     listed in NAUTILUS.md with its cause and its effect on F (as TESTING.md #83 and #87 list theirs). A bug in this
+     study's engine (`dipsteady.py`, `dipbuy.py`, `dollars.py`) is fixed by an amendment run (stop rule 10) and the
+     rerun is then run again whole; a bug in the Nautilus runner goes to `lab-engineer` with a regression test, and
+     the rerun is run again whole. **Meeting the match rule** means all 6,114 pairs inside it with no gap left
+     standing, even as a documented engine difference. If the 2 extra reruns allowed (point 5 (f)) are used up and a
+     gap is still unexplained, the app shows nothing from this study and the lead asks the owner.
+  3. **What the rerun reports for the app**, from its own runs only (F and the other measures as section 8). Per
+     ceiling 0.10, 0.15 and 0.20, the offered ones (0.25 is reported for point 4 but never shown: owner, 2026-12-10):
+     - the worst real two-year fall: the largest F over the ceiling's 1,504 dip runs in the four pools, with the run
+       that gave it (ties broken by section 9's order: the fit pools as listed there, section 7's setting order, start
+       A to D, the earliest window), and the largest F of the default ladder's 752;
+     - the reshuffled fall by D3's method (section 9) on each of the ceiling's 392 decision-pool dip runs' own daily
+       returns (rows 1 .. n − 1; `block_bootstrap_drawdowns`, mean_block 20, n_sims 1,000, seed 0; the fall is
+       −`numpy.percentile(dd, 5)`): per ladder, the median and the largest over its 196 runs and how many are above
+       35%. It resamples a run's own returns and is not a re-run (AGENTS.md "Running many simulations", rule 6). It
+       decides nothing (O1);
+     - over the default ladder's 196 decision-pool runs: the sales back to the ceiling in two years (`fixes`, median
+       and largest), the most orders in any 30 days, and fees a year (`fees_pct_per_year`, median; gas, which we pay,
+       apart as `gas_pct_per_year`);
+     - the share of buy swaps held back by the 10 USD minimum at 500 USD: the default ladder's held-back buy legs over
+       all its buy legs, summed over its 196 Kraken 1x 500 USD runs.
+     At the suggested start (0.20, default ladder, starts B and D): the largest F over its 376 dip runs; its reshuffled
+     fall over its 98 decision-pool runs (median, largest, how many above 35%); its sales, busiest 30 days, fees and
+     held-back share as above on its own runs; and T_dca over its 98 pairs (median and the share above 0; a
+     description). The draft customer wording (`risk-officer`, 2026-12-10, section 4) takes these numbers: "with
+     these settings" is the suggested start's; the settings screen shows, per offered ceiling, the worst real fall,
+     next to it the larger of the two ladders' largest reshuffled falls, the default ladder's median sales and the
+     held-back share. **Wording of the worst fall.** "With any settings" is allowed for the worst real fall only, and
+     only if the rerun meets the match rule (point 2). Why that is enough: run 0 ranked every setting by its real
+     falls, and the deepest ladder led every other setting by 0.0002, 0.0027, 0.0023 and 0.0048 at 10, 15, 20 and 25%,
+     at least 200 times the 1e-6 tolerance, so engines that agree to 1e-6 on 6,114 runs cannot reorder them. Otherwise
+     it says "with the riskiest settings tested". The reshuffled fall is always worded "with the riskiest settings
+     tested": run 0 has no reshuffled fall for 52 of the 54 ladders and did not rank them by it.
+  4. **Section 13, point 6.** A ceiling with any rerun dip run whose F is above 0.35 (exactly 0.35 fits), or with a
+     rerun run that failed (MISSING), is not Steady, whatever run 0 said. The range is judged again by section 13's
+     rule from the top: that ceiling and every higher one are dropped and logged with the new top's margin to 35%. A
+     failing 0.25 narrows only the plan's range (the app does not offer it). If 0.20 is dropped, the suggested start
+     is not offered, the app shows nothing from this study, and the lead asks the owner; any new suggested start is
+     rerun on NautilusTrader under its own dated amendment before it is shown. If no ceiling is left: NO STEADY DIP
+     TOOL. The range is never widened.
+  5. **Stop rules for the rerun.** (a) It runs only from a clean tree on a commit where the full tier (100% branch
+     coverage), the deep profile and ruff pass, with `lab-engineer`'s dollar orders on the Nautilus runner and their
+     parity test against `dollars.py` merged (AGENTS.md hard rule 11). (b) Train bars only: the loader is asked for
+     bars up to 2023-01-01, and a close after it stops the rerun (stop rule 3); the snapshot id, bars hash, section 3's
+     panel hashes and row counts must be run 0's. (c) The code and the configuration must be run 0's: every `lab/` and
+     `config/` file in run 0's start record (`file_hashes`, commit `38ada55`: the 22 files, among them `dipsteady.py`
+     and what it reads, `dipbuy.py`, `dollars.py`, `portfolio.py`, `protect.py`, `reference.py`, `holdmix.py`,
+     `trend.py`, `interface.py`, `lab/config.py`, `lab/validation/montecarlo.py`, `costs.yaml`, `risk_levels.yaml` and
+     `splits.yaml`) byte-identical to its SHA-256 there, and the Steady values as stop rule 8 reads them, or it refuses
+     (a change there needs its own dated amendment first). `uv.lock` and `pyproject.toml` are recorded by hash, not
+     pinned. The new Nautilus module, the script and their tests are new files, recorded by hash. The Nautilus
+     strategy calls `dipsteady.py`'s decision step (option B), so both engines decide with one piece of code.
+     (d) The start record (commit, clean tree, the config hash over every file it reads, PLAN.md included, the
+     snapshot id, the SHA-256 of run 0's start record and of `run0/runs.parquet`) and a line in `nautilus/RUNLOG.jsonl`
+     are written before any bar is read. (e) First, `nautilus_rerun.py --time` times the rerun on synthetic bars
+     (AGENTS.md "Running many simulations", rule 5), the 6,114 Nautilus runs and the 6,114 fresh reference runs
+     together; the projection is recorded, and above 240 CPU-minutes the real rerun refuses (as stop rule 7).
+     (f) Every run is logged, one row per run, a failed one with its error and traceback; a failed or crashed run is
+     counted and makes its ceiling MISSING (point 4). A crashed rerun is run again whole under a dated amendment, never
+     resumed: one real rerun, and at most 2 more for a crash, a consistency stop or a bug (as stop rule 10). (g) No
+     reference result changes: run 0's records (`results/buy-the-dip-steady/run0/`, `decision.json`, `summary.csv`,
+     `runs.csv.gz`, RESULTS.md, AUDIT.md and `RUNLOG.jsonl`) are read only. (h) No validate or test bar, and no network.
+  6. **Outputs and audit.** The script `research/buy-the-dip-steady/nautilus_rerun.py`, with its tests (TESTING.md
+     section 7: the test-window guard, tamper-the-future on the Nautilus strategy, decision parity with `dipsteady.py`
+     at every close, the match rule at its boundary, every reported number recomputed from the runs table). The full
+     table goes to `results/buy-the-dip-steady/nautilus/` (untracked). Tracked, in
+     `research/buy-the-dip-steady/nautilus/`: NAUTILUS.md (the match, every triaged gap, point 4's judgment, point 3's
+     numbers and the draft wording filled in), `runs.csv.gz` (one row per pair: its keys, the Nautilus run's
+     measures, run 0's F, the fresh reference run's check and the match result), `start.json` and `RUNLOG.jsonl`.
+     `backtest-auditor` audits it (`nautilus/AUDIT.md`) before any number reaches the app; then `risk-officer` and the
+     owner, as section 13 and the owner's answers of 2026-12-10 say.
 
 ## 13. Allowed range (`risk-officer`, 2026-12-09, candidate, set before any result)
 
