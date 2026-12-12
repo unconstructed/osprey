@@ -1,0 +1,371 @@
+{
+ "amendment": "N1",
+ "budget": 0.35,
+ "catalog_dir": "/home/user/osprey/data/catalog",
+ "config_dir": null,
+ "config_hash": "565f8706dc7c73b066ecd3d86bc0e681c3d926dd5881e3cf1e0ef4ecb9b7a3c9",
+ "costs": {
+  "1x 500": {
+   "aggregator_fee_bps": 15.0,
+   "capital_usd": 500.0,
+   "gas_usd_per_trade": 0.15,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     30.0
+    ],
+    [
+     1000.0,
+     54.0
+    ],
+    [
+     10000.0,
+     26.0
+    ],
+    [
+     50000.0,
+     5.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "1x 5000": {
+   "aggregator_fee_bps": 15.0,
+   "capital_usd": 5000.0,
+   "gas_usd_per_trade": 0.15,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     30.0
+    ],
+    [
+     1000.0,
+     54.0
+    ],
+    [
+     10000.0,
+     26.0
+    ],
+    [
+     50000.0,
+     5.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "2x 5000": {
+   "aggregator_fee_bps": 30.0,
+   "capital_usd": 5000.0,
+   "gas_usd_per_trade": 0.3,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     60.0
+    ],
+    [
+     1000.0,
+     108.0
+    ],
+    [
+     10000.0,
+     52.0
+    ],
+    [
+     50000.0,
+     10.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  }
+ },
+ "data": "real",
+ "file_hashes": {
+  "config/costs.yaml": "d8fa0cee70aae805d25a07c0eb16d540973b20ca1bf41a44743683e04c77de0f",
+  "config/risk_levels.yaml": "aed61be814d074b7fef649a1489aae3c70dc34c1ab03704514c66682d927548d",
+  "config/splits.yaml": "a31ccc1477dc8292b38d67e9d6874f0c049dea98d53b24cfceee749c9a454f4c",
+  "lab/config.py": "41b15617cbb5bec9c253e4d626772924358b5d721272b7bfdb80b362703f3f26",
+  "lab/costs/__init__.py": "5b2862871260495c99033f0b4aa2f7639f42ed68326b02ce7008e4c1a4bcf27e",
+  "lab/costs/fees.py": "1758cd88c5b3f988a9635f019568c57acd54f22f78f3aa935ee3805868c87f03",
+  "lab/data/catalog.py": "fc2705cb2b8ce09d54528fc4b61835d51cabdd0cbec96f3f47ae37800cf65a35",
+  "lab/data/external.py": "958f5b72624a96567e86ba7acaa6c04cc0b3e40b1c80fda508cdf935e8889b0e",
+  "lab/data/loaders.py": "a43160ad9540bc05b5f209af195d6a21a93f4c2f1f87b2341ae5ac6c8e88931d",
+  "lab/data/panel.py": "a3e672b5bd95f7557308df93664ec4f7c26705579a3f47d298444c772bd786f9",
+  "lab/runner/dipbuy.py": "eecef35526a769625a04dd3ca8aeb4f46e18332c45039ea6656abba0fd996497",
+  "lab/runner/dipsteady.py": "6d4ab595202e23d74c2c90b82459a875aaf16e658d86c015e25958ddef91fcf9",
+  "lab/runner/dollars.py": "2b4dff543e983d19ac1c278ac454b078ab599efec5c24edb6eb1263f784aaa55",
+  "lab/runner/holdmix.py": "713c1e700c36187e34f83c6607552889a90a986c4cbe58b574354635515634b3",
+  "lab/runner/interface.py": "cf93f1b1a2ee5a01741a762277c7ced9528fd3fc874d62f64dd9a5c2cff0a3b6",
+  "lab/runner/nautilus.py": "b8025724cbea01332257f3ad13f7b4acc414bb4f1bfb73fea97a6dd346af5f6d",
+  "lab/runner/nautilus_dollars.py": "3cd64eb1743fa1cbe890bd2a5b84a27deea54fd621878913ed7dd427067b3ccf",
+  "lab/runner/nautilus_portfolio.py": "8c8021036ae210b0f882ba21dee41cab91b9eed9dbc8f62dd7e40d3d746f1689",
+  "lab/runner/portfolio.py": "3f8088a9729586753b000dd911437336ef3cdfd2f14e24b9102d67cccd6fc597",
+  "lab/runner/protect.py": "0e741b9e602828abc2bc91e48100dd2ab5d0178269d4eb3b396c22b6accd315f",
+  "lab/runner/reference.py": "b8d3247871807da8eb2221ce2355dd0707d4178ced0c50f9834882178caef8de",
+  "lab/runner/steady.py": "df859668ee7d23a8960bcf660b63b8acb41ac5c80d2431c52272ac7d0196c264",
+  "lab/runner/trend.py": "0c83819c885ddac365b85761a850f658804f4e29cfad113cfade8c18aa765230",
+  "lab/validation/__init__.py": "b93cae4be9adcf12237c75198586b8e3b6eaabfa4cc379eba05692d79c47c5a1",
+  "lab/validation/montecarlo.py": "f1d596fede61e42e49d1e64b8ae720b934d76a8323489709a81cc9dd199d0a76",
+  "lab/validation/splits.py": "d1eff9d4caa9fe35c2f918dadbeea33fa8743a63f5751210989acee773864856",
+  "lab/validation/stats.py": "725602bd575fec438d58967d1b024dcbb1f321e659ac92936a214398610b0ab9",
+  "pyproject.toml": "a12718053fdbfc50bbcfb93b7e61fb902ccb72a58589b5c8115dd9f6a45fbd53",
+  "research/buy-the-dip-steady/PLAN.md": "2ee359ef730f7ca4b7affb927d229ab460784fb6979c3fb4a8bd224cac1f83e7",
+  "research/buy-the-dip-steady/nautilus_rerun.py": "d280d1a718299eb49507adef3263676b6f49b91e3e8647abfea66137df662b99",
+  "research/buy-the-dip-steady/run.py": "499fb47d17301c861d7f16a3e2e1aae89d85e1340c66eb56c3dfb7fd3dfd310f",
+  "tests/test_dipsteady_nautilus_rerun.py": "4dbb0ddb5df193e901bf0feb1a73eeab86d6e6e687f153ab36023590a2003ac7",
+  "tests/test_nautilus_dollars.py": "26d6cc3809f91bb058cb350e852b56de562a06b67796aa2ea3d66fc9b09a6d89",
+  "uv.lock": "ef48f68448cbf47724f9e3cb81e7d738cb6fa8a5a62f71f3e7c34d90b4c4ca51"
+ },
+ "git": {
+  "changes": [],
+  "commit": "a76cefaef2f4ff348733fda5877e7c4f8e371443",
+  "dirty": false
+ },
+ "grid": {
+  "ceilings": [
+   0.1,
+   0.15,
+   0.2,
+   0.25
+  ],
+  "counts": {
+   "dca": 98,
+   "dip": 6016,
+   "per_ladder": 3008,
+   "total": 6114,
+   "windows": 188
+  },
+  "ladders": [
+   [
+    "default",
+    [
+     0.1,
+     0.1,
+     0.1,
+     1.0
+    ]
+   ],
+   [
+    "deepest",
+    [
+     0.1,
+     0.2,
+     0.1,
+     1.0
+    ]
+   ]
+  ],
+  "name": "plan",
+  "starts": [
+   "A",
+   "B",
+   "C",
+   "D"
+  ],
+  "suggested": [
+   0.2,
+   "default",
+   [
+    "B",
+    "D"
+   ]
+  ],
+  "windows": {
+   "BINANCE": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48
+   ],
+   "KRAKEN": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48
+   ]
+  }
+ },
+ "out_dir": "/home/user/osprey/results/buy-the-dip-steady/nautilus",
+ "pinned_files": [
+  "config/costs.yaml",
+  "config/risk_levels.yaml",
+  "config/splits.yaml",
+  "lab/config.py",
+  "lab/data/catalog.py",
+  "lab/data/external.py",
+  "lab/data/loaders.py",
+  "lab/data/panel.py",
+  "lab/runner/dipbuy.py",
+  "lab/runner/dipsteady.py",
+  "lab/runner/dollars.py",
+  "lab/runner/holdmix.py",
+  "lab/runner/interface.py",
+  "lab/runner/portfolio.py",
+  "lab/runner/protect.py",
+  "lab/runner/reference.py",
+  "lab/runner/steady.py",
+  "lab/runner/trend.py",
+  "lab/validation/__init__.py",
+  "lab/validation/montecarlo.py",
+  "lab/validation/splits.py",
+  "lab/validation/stats.py"
+ ],
+ "platform": {
+  "python": "3.13.18",
+  "start_method": "spawn",
+  "sys_platform": "linux",
+  "system": "Linux"
+ },
+ "readings": {
+  "checks": "dipsteady.check_run, dipbuy.check_order_targets, check_values, check_events (dip) or check_twin (dca, no hold), dollars.check_dollars at dollars.USDC_TOL and dollars.check_book at nautilus.TOL plus the largest nautilus_dollars.unit_step_bound of the run (the tolerances tests/test_nautilus_dollars.py uses). check_run's test that a fix comes exactly at a close where the fix floor is breached reads the weight columns rounded to nautilus.PRECISION (12) decimals (seen_weights), as the step saw them on Nautilus (nautilus_dollars' documented difference: the rule sees the engine's weights to 12 decimals, while the result's columns keep full precision); on the reference the step sees the columns themselves, so the identity holds bit for bit there only, and a weight within 5e-13 of the breach line would stop a correct Nautilus run (TESTING.md #107).",
+  "leg_flags": "Each buy leg (a buys row and a coin): held = held_<coin>; sent = a part above 0, not held, and the dollar order at the row's close spends above 0 on the coin; kept = a part above 0, neither held nor sent. Equal between the engines row by row, with the same buys rows (their closes).",
+  "leg_usd": "For each order of the reference run (close t), each coin's USD filled at bar t + 1 (the fill log's usd, 0 without a fill) and, for a dollar order, its order_usd, against the Nautilus run's, over the reference wallet's value at close t; the largest is leg_usd_gap. NaN (outside) when the order closes differ.",
+  "match": "Inside the match rule: |F - F_0| <= 1e-6, events (dip runs), order closes, kinds, reasons and leg flags equal, and leg_usd_gap <= 1e-6. Met: every pair of the list logged, none failed, every one inside.",
+  "measures": "Section 8's measures of a Nautilus run are dipsteady.run_measures on a copy of the run whose fill log's fees are the cost model's, usd * rate(usd) + gas, and whose cost column is rebuilt from them over each leg's V_open as holdmix.money_metrics recovers it (usd / |weight change|), so that money_metrics' two bit-level identities hold by construction: they hold bit for bit on the reference engine only, while Nautilus books each fee to 12 decimals and its cost column is its booked commission over its own V_open (rerun 0 stopped on the second, 1.2e-12 relative at a 500 USD wallet: TESTING.md #107). The copy changes no return, weight, order or buys row, so F, total_return, the sales back to the ceiling and the held share are Nautilus's own. The fee measures are then replaced by Nautilus's own bookings (booked_fees): fees_pct_per_year and gas_pct_per_year by money_metrics' formula on the legs of rows >= 2, row by row as cost[t] * (C_t - n_t gas) / C_t and cost[t] * n_t gas / C_t (C_t the commissions Nautilus booked on row t, n_t its legs, cost[t] Nautilus's cost column), and first_cost_pct = 100 * cost[1]. Each booked fee must be within 1e-9 USD of the cost model's (else stop rule 5); the largest gap is logged per run (leg_cost_gap_usd).",
+  "nautilus": "nautilus_dollars.run(dipsteady.run_dip or run_twin, ...). A ConsistencyError or NautilusRunError it raises, or any failure of its checks or measures, is stop rule 5; any other exception is a failed run (logged with its traceback, counted, its ceiling MISSING). A Nautilus dca twin's total is the Nautilus dip run's own ordered_usd (point 3: from its own runs only); the pair records both totals.",
+  "outputs": "runs.csv.gz: every column, floats at %.17g, gzip level 9 with mtime 0.",
+  "pair_gap": "A pair outside the match rule (point 2) does not stop the rerun: it is logged with match False and what differs, summary.json says the match rule is not met and lists the gaps, and app.shows is False until the triage. Point 2 lets a gap stand as a documented engine difference listed with its effect on F, which needs the whole rerun's runs.",
+  "point_3": "Per ceiling: the worst F over its dip runs in the four pools (dipsteady.worst_run's tie order: pool, Y, Z, X, M, s0, f, window), also over the default ladder alone; the reshuffled fall (dipsteady.mc_fall on the Nautilus run's ret) per ladder over its decision-pool dip runs: median, largest, how many above 0.35; over the default ladder's decision-pool runs: fixes (median, largest), busiest_orders_30d (largest), fees_pct_per_year and gas_pct_per_year (medians); held-back share: the sum of held_legs over the sum of buy_legs of the default ladder's Kraken 1x 500 runs. The suggested start: the same on its own runs, and T_dca = v_end(dip) / v_end(dca) - 1 of the Nautilus pair (median, share above 0). Medians and counts over completed runs only.",
+  "point_4": "A ceiling FAILS if a completed dip run has F above 0.35 and is MISSING if any of its runs failed or it has none (dipsteady.fit_outcome, a failed dca twin too); dipsteady.steady_range keeps the ceilings from the lowest up to the first that does not fit; margin = 0.35 - the new top's worst F.",
+  "reference": "The fresh reference run is run.py's _dip_run / _twin_run (dipsteady.py on dollars.py, with run.py's per-run checks, no book) on the rerun's commit. A dip run must equal run 0's F, events_hash and orders_hash bit for bit; a dca twin (whose events_hash run 0 left empty) its F and orders_hash; its total is the fresh reference dip run's ordered_usd, as run 0's was. A difference, a missing or failed run 0 row, or a reference run that raises is stop rule 5.",
+  "reruns": "--rerun k (1 or 2) needs a '- **N1 rerun k' item in section 12's amendments list (real) and rerun k - 1's RUNLOG start line; reruns are never resumed.",
+  "time": "The projection: the median seconds of one pair (reference run with run.py's checks and the reproduction hashes, Nautilus run with its checks and measures, the comparison) at ceiling 0.25, start A, on run.py's 731-row synthetic timing panel, per ladder and for a dca pair, times the list's counts, plus one reshuffled fall per decision-pool dip run.",
+  "wording": "The worst real fall says 'with any settings' only when the match rule is met, else 'with the riskiest settings tested'; the reshuffled fall always 'with the riskiest settings tested'."
+ },
+ "rerun": 1,
+ "risk_limits": {
+  "coins": [
+   "BTC",
+   "ETH",
+   "USDC"
+  ],
+  "level": "steady",
+  "max_coin": 0.6,
+  "max_drawdown_budget": 0.35,
+  "max_drawdown_budget_pct": 35,
+  "min_cash": 0.2,
+  "path": "/home/user/osprey/config/risk_levels.yaml",
+  "sha256": "aed61be814d074b7fef649a1489aae3c70dc34c1ab03704514c66682d927548d"
+ },
+ "run0": {
+  "commit": "38ada5548cd1fc39af2eca0d0a97220be98d9f28",
+  "config_hash": "142ecf83463907916d828c513419e58cb0e07bfa28db575df041dbf4e29db2d4",
+  "dir": "/home/user/osprey/results/buy-the-dip-steady/run0",
+  "runs_sha256": "4f5207f36dbb412390e2f1e94ddbbf06c5c5ae69f89083b37b53fa8ca608f11f",
+  "start_sha256": "6645a65db91113e9efbb15c193b153c324a67b73614f4d17537947371babb191"
+ },
+ "script": "nautilus_rerun.py",
+ "snapshot": {
+  "bars_content_sha256": "c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9",
+  "plan_snapshot_id": "6914f1d7a5c206c8",
+  "snapshot_id": "6914f1d7a5c206c8"
+ },
+ "study": "buy-the-dip-steady",
+ "synthetic_seed": null,
+ "timing": {
+  "counts": {
+   "dca": 98,
+   "decision_dips": 1568,
+   "dip": 6016,
+   "per_ladder": 3008,
+   "total": 6114,
+   "windows": 188
+  },
+  "cpu_minutes": 7.766561733941808,
+  "reps": 10,
+  "seconds": {
+   "dca": 0.06138023399989834,
+   "deepest": 0.06632018100003734,
+   "default": 0.07083832650005206,
+   "mc": 0.030233195500159127
+  },
+  "wall_minutes_on_2_workers": 3.883280866970904
+ },
+ "tracked_copies_dir": "/home/user/osprey/research/buy-the-dip-steady/nautilus/rerun1",
+ "utc": "2026-12-12T02:52:14.076048+00:00",
+ "workers": 4
+}
