@@ -1,6 +1,6 @@
 # buy-the-dip-steady: pre-registration (a dip buyer that stays at Steady's risk)
 
-**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); the owner's answers recorded as amendment O1 (2026-12-09). Step 2 (build, run, audit) approved. Built, reviewed twice and fix-checked; amendments B1 (readings) and A1 (timing) recorded (2026-12-09). Amendment N1 (2026-12-11) pre-registers the NautilusTrader rerun; no rerun exists yet.** Written 2026-12-09
+**Status: PRE-REGISTRATION, revised after two plan reviews and committed by the lead (2026-12-09); the owner's answers recorded as amendment O1 (2026-12-09). Step 2 (build, run, audit) approved. Built, reviewed twice and fix-checked; amendments B1 (readings) and A1 (timing) recorded (2026-12-09). Amendment N1 (2026-12-11) pre-registers the NautilusTrader rerun. Rerun 0 stopped on stop rule 5 with no number reported; rerun 1 complete (2026-12-12), match rule met, audit pending ([nautilus/NAUTILUS.md](nautilus/NAUTILUS.md)).** Written 2026-12-09
 by `quant-researcher`, at the owner's request of 2026-12-09
 ([record](../../reports/director/2026-12-09-owner-answers-buy-the-dip-risk.md), question 3: "a gentler low-risk
 (Steady) version that stops buying at about 20% crypto"). This is step 1 of that job: the plan only. No code, no run
