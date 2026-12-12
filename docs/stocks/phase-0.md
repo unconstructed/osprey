@@ -1,7 +1,8 @@
 # Stocks, phase 0: what "win" means, before any test
 
-**Status: PROPOSAL for the owner, written 2026-12-12. No stock data has been read, no code written, no study run.**
-Nothing here changes `config/`, the gates or AGENTS.md until the owner says yes to section 9. Once approved, each
+**Status: APPROVED by the owner on 2026-12-12 ("yes to all" to section 9). Written the same day. No stock data has
+been read, no code written, no study run.** The approved changes to `config/` and AGENTS.md are made with the first
+build step, each with its own token estimate and the owner's OK. Once approved, each
 study below gets its own pre-registration (`research/<study>/PLAN.md`) before any data is read, as every study here
 does.
 
@@ -142,6 +143,8 @@ Settings customers can change (for example the drop guard's X) are gated at ever
 
 ## 9. What needs the owner before anything runs
 
+**All five approved by the owner, 2026-12-12.** Stocks stay in this lab, not a separate one (section 11).
+
 1. **Widen the lab to stocks and ETFs:** spot only, no leverage, shorting or options, as now (hard rule 9 reads "coins
    on the risk level's list" and would say "assets").
 2. **The new data sources** in section 6 (all free at first).
@@ -163,3 +166,14 @@ Settings customers can change (for example the drop guard's X) are gated at ever
 | S4, S5 | 400-700k |
 
 About **2-3.5M tokens** to reach audited Osprey stock mixes, in steps, each with its own estimate and the owner's OK.
+
+## 11. One lab for crypto and stocks
+
+Owner's question, 2026-12-12: a separate lab for stocks? **No: the same lab, separated by asset class where it
+matters.**
+
+- **Shared:** the method and its code (walk-forward search, Deflated Sharpe, PBO, Monte Carlo, the Nautilus runners,
+  MLflow logging, the test tiers), the hard rules and the desk roles. A copy would drift and double the testing.
+- **Per asset class:** splits, costs and risk levels (`config/*_stocks.yaml` beside the crypto files), data sources,
+  benchmarks and gates (section 5), and each study's folder in `research/`.
+- **Revisit** only if stocks ever need a different team, compliance regime or compute.
