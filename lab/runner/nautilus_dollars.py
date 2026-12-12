@@ -351,7 +351,10 @@ def unit_step_bound(result: pd.DataFrame, bars: pd.DataFrame, capital: float) ->
         if kinds[bar] == DOLLAR:
             steps[bar, ASSETS.index(asset)] += 1.0
     prices = np.stack(
-        [np.maximum(bars[(a, "open")].to_numpy(dtype=float), bars[(a, "close")].to_numpy(dtype=float)) for a in ASSETS],
+        [
+            np.maximum(bars[(a, "open")].to_numpy(dtype=float), bars[(a, "close")].to_numpy(dtype=float))
+            for a in ASSETS
+        ],
         axis=1,
     )
     high = np.maximum.accumulate(prices, axis=0)

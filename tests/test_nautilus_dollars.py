@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import multiprocessing
 import pickle
+import threading
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from decimal import ROUND_DOWN, Decimal
@@ -42,6 +43,7 @@ from lab.runner import dipsteady as DS
 from lab.runner import dollars as DL
 from lab.runner import nautilus_dollars as ND
 from lab.runner import nautilus_portfolio as npf
+from lab.runner import portfolio as pf
 from lab.runner import protect as P
 from lab.runner.interface import validate_result
 from lab.runner.reference import Costs
@@ -290,10 +292,10 @@ def test_dollar_and_mixed_orders_equal_dollars_simulate_and_the_books(panel, see
     plan = schedule(len(panel), seed, share, kinds=kinds)
     ref = DL.simulate(panel, costs, decider(plan, costs))
     nt = ND.simulate(panel, costs, decider(plan, costs))
-    assert_simulate_parity(ref, nt, costs.capital_usd)
+    assert_simulate_parity(ref, nt, costs.capital_usd, panel)
     validate_result(nt, panel)
     DL.check_dollars(nt, panel, costs)
-    DL.check_book(nt, panel, costs, tol=TOL)
+    DL.check_book(nt, panel, costs, tol=TOL + slack_of(nt, panel, costs.capital_usd).max())
     assert_dollar_orders_only_buy(nt, panel, costs.capital_usd)
     if kinds == ("dollar",):
         booked_book(nt, panel, costs.capital_usd)
@@ -456,10 +458,72 @@ def test_a_leg_below_one_unit_step_is_not_sent_and_the_books_differ_by_that_leg_
         np.testing.assert_allclose(nt["w_ETH"] * v_nt, ref["w_ETH"] * v_ref, rtol=0, atol=TOL * D)
 
 
+def test_the_rule_sees_the_engine_s_weights_to_twelve_decimals():
+    """Documented difference (3) by hand. Zero costs, flat prices (BTC 100, ETH 50), 5,000 USD: a dollar order of
+    1,500.0000000015 USD of BTC at close 0 buys 15.000000000015 BTC on both engines, a weight of 0.3000000000003.
+    A rule that buys 100 USD more when BTC's weight is above 0.3 does so at close 1 on the reference, which sees the
+    float weight; Nautilus hands it the weight to 12 decimals, exactly 0.3, so it does not. Every weight Nautilus
+    hands the rule is already rounded to 12 decimals."""
+    panel = panel_on([100.0] * 4, [50.0] * 4)
+    seen = {"reference": [], "Nautilus": []}
+
+    def rule(engine):
+        def decide(t, w, v):
+            seen[engine].append(tuple(w))
+            if t == 0:
+                return DL.Dollars(usd=(1500.0000000015, 0.0), targets=(0.3, 0.0))
+            return DL.Dollars(usd=(100.0, 0.0), targets=(w[0], w[1])) if w[0] > 0.3 else None
+
+        return decide
+
+    ref, nt = DL.simulate(panel, ZERO, rule("reference")), ND.simulate(panel, ZERO, rule("Nautilus"))
+    assert nt.attrs["fills_usd"]["units"].tolist() == [
+        pytest.approx(15.000000000015, rel=1e-15)
+    ]  # booked exactly
+    assert seen["reference"][1][0] > 0.3 and seen["Nautilus"][1] == (0.3, 0.0)
+    assert ref.attrs["orders"].tolist() == [0, 1, 2] and nt.attrs["orders"].tolist() == [0]  # and again at 2
+    assert all(x == round(x, 12) for w in seen["Nautilus"] for x in w)
+    np.testing.assert_allclose(nt[COLUMNS].to_numpy()[:2], ref[COLUMNS].to_numpy()[:2], rtol=0, atol=TOL)
+
+
+def test_the_unit_step_bound_by_hand():
+    """``unit_step_bound`` (#105): a dollar order of 600 USD of BTC and 200 USD of ETH at close 0 (one unit step a
+    leg), then a target order at close 1 (two steps a coin), on prices that rise and fall. Row t: 1e-12 x the steps
+    filled so far x twice each coin's highest open or close so far, over the lower of the wallet's values at t and
+    t - 1; 0 before the first fill."""
+    panel = panel_on(
+        [100.0, 102.0, 120.0, 90.0], [50.0, 49.0, 48.0, 60.0], btc_open=[100.0, 104.0, 110.0, 130.0]
+    )
+
+    def decide(t, w, v):
+        if t == 0:
+            return DL.Dollars(usd=(600.0, 200.0), targets=(0.12, 0.04))
+        return (0.3, 0.2) if t == 1 else None
+
+    nt = ND.simulate(panel, COSTS, decide)
+    v = values_of(nt, D)
+    steps = np.array([[0.0, 0.0], [1.0, 1.0], [3.0, 3.0], [3.0, 3.0]])
+    high = np.array([[100.0, 50.0], [104.0, 50.0], [120.0, 50.0], [130.0, 60.0]])
+    low = np.minimum(v, np.concatenate([v[:1], v[:-1]]))
+    want = 1e-12 * (steps * 2.0 * high).sum(axis=1) / low
+    np.testing.assert_allclose(ND.unit_step_bound(nt, panel, D), want, rtol=1e-12, atol=0)
+    assert ND.unit_step_bound(ND.simulate(panel, COSTS, lambda t, w, v: None), panel, D).tolist() == [0.0] * 4
+
+
 # ------------------------------------------------------------------------------------------------ the ladder's runs
 
 
 KIND = st.sampled_from(["dip", "dip", "dca", "lump", "hold"])
+# Two draws the parity test runs as examples, for what the draws seldom reach (#105; the reach is asserted in
+# test_the_examples_reach_a_stop_buying_only_fix_and_kept_legs)
+STOP_FIX = dict(
+    seed=4, n=400, vols=(0.09, 0.09), kind="lump", setting=DB.Setting(0.1, 0.05, 0.1, 1.0), c=0.25, i=3,
+    reading=DS.STOP, model=COSTS, wallet=500.0, total=3000.0, min_usd=10.0,
+)  # fmt: skip
+KEPT_LEGS = dict(
+    seed=0, n=300, vols=(0.07, 0.08), kind="dip", setting=DB.Setting(0.1, 0.05, 0.1, 0.25), c=0.1, i=3,
+    reading=DS.TRIM, model=HEAVY, wallet=500.0, total=0.0, min_usd=0.0,
+)  # fmt: skip
 
 
 def ladder_params(kind, setting, c, i, reading, total, min_usd=DS.MIN_SWAP_USD) -> dict:
@@ -484,29 +548,62 @@ def ladder_params(kind, setting, c, i, reading, total, min_usd=DS.MIN_SWAP_USD) 
     model=st.sampled_from([ZERO, COSTS, COSTS_2X, HEAVY]),
     wallet=st.sampled_from([5000.0, 500.0]),
     total=st.floats(0.0, 4000.0),
+    min_usd=st.sampled_from([DS.MIN_SWAP_USD, 0.0]),
 )
 @example(  # the busy run of test_dipsteady: every kind of event, the minimum and the fixes
     seed=2, n=500, vols=(0.09, 0.09), kind="dip", setting=DB.Setting(0.1, 0.05, 0.1, 1.0), c=0.25, i=3,
-    reading=DS.TRIM, model=COSTS, wallet=500.0, total=0.0,
+    reading=DS.TRIM, model=COSTS, wallet=500.0, total=0.0, min_usd=10.0,
 )  # fmt: skip
 @example(
     seed=2, n=500, vols=(0.09, 0.09), kind="dip", setting=DB.Setting(0.1, 0.05, 0.1, 1.0), c=0.25, i=3,
-    reading=DS.STOP, model=COSTS, wallet=500.0, total=0.0,
+    reading=DS.STOP, model=COSTS, wallet=500.0, total=0.0, min_usd=10.0,
 )  # fmt: skip
+@example(  # BTC at 9e5, where one 1e-12-unit step is 1.8e-9 of a 500 USD wallet: the bound of #105
+    seed=193584, n=252, vols=(0.07, 0.08), kind="dip", setting=DB.Setting(0.3, 0.2, 0.1, 0.25), c=0.2, i=0,
+    reading=DS.TRIM, model=COSTS, wallet=500.0, total=0.0, min_usd=10.0,
+)  # fmt: skip
+@example(
+    seed=193584, n=252, vols=(0.07, 0.08), kind="dip", setting=DB.Setting(0.3, 0.2, 0.1, 0.25), c=0.2, i=0,
+    reading=DS.TRIM, model=HEAVY, wallet=500.0, total=0.0, min_usd=10.0,
+)  # fmt: skip
+@example(**STOP_FIX)  # a stop-buying-only fix back to Steady's 20% floor (#105)
+@example(**KEPT_LEGS)  # legs whose cost reaches their size, kept in USDC (no minimum, #105)
 def test_buy_the_dip_steady_s_runs_on_nautilus_equal_the_reference_engine(
-    seed, n, vols, kind, setting, c, i, reading, model, wallet, total
+    seed, n, vols, kind, setting, c, i, reading, model, wallet, total, min_usd
 ):
     panel = random_panel(n, seed, vols)
     costs = replace(model, capital_usd=wallet)
-    p = ladder_params(kind, setting, c, i, reading, total)
+    if costs.gas_usd_per_trade == 0.0:
+        # with no gas and no minimum the reference sends a leg of any size, and one below one 1e-12-unit step is
+        # documented difference (2), shown by hand (test_a_leg_below_one_unit_step_..., #105)
+        min_usd = DS.MIN_SWAP_USD
+    p = ladder_params(kind, setting, c, i, reading, total, min_usd)
     ref, nt = rrun(panel, p, costs), nrun(panel, p, costs)
-    assert_run_parity(ref, nt, wallet)
+    assert_run_parity(ref, nt, wallet, panel)
     DS.check_run(nt)
     DB.check_values(nt)
     DL.check_dollars(nt, panel, costs)
-    DL.check_book(nt, panel, costs, tol=TOL)
+    DL.check_book(nt, panel, costs, tol=TOL + slack_of(nt, panel, wallet).max())
     assert_dollar_orders_only_buy(nt, panel, wallet)
     validate_result(nt, panel)
+
+
+def test_the_examples_reach_a_stop_buying_only_fix_and_kept_legs():
+    """The parity test's examples reach what they are there for: STOP_FIX a stop-buying-only fix (a 'limit' order
+    whose targets keep Steady's 20% cash, not the ceiling's floor) and KEPT_LEGS buys rows with legs kept in USDC."""
+    for case, reached in ((STOP_FIX, "fix"), (KEPT_LEGS, "kept")):
+        panel = random_panel(case["n"], case["seed"], case["vols"])
+        costs = replace(case["model"], capital_usd=case["wallet"])
+        keys = ("kind", "setting", "c", "i", "reading", "total", "min_usd")
+        ref = rrun(panel, ladder_params(*(case[k] for k in keys)), costs)
+        if reached == "fix":
+            fixes = [k for k, (_, r) in enumerate(orders(ref)) if r == "limit"]
+            assert len(fixes) >= 2
+            targets = ref.attrs["order_targets"][fixes]
+            # back to Steady's 0.22 of cash, below the ceiling's floor of 0.75
+            assert (1.0 - targets.sum(axis=1) < DS.CASH_FLOORS[case["c"]]).all()
+        else:
+            assert (ref.attrs["buys"]["kept"] > 0).sum() >= 5
 
 
 @pytest.mark.parametrize("c", DS.CEILINGS)
@@ -567,14 +664,36 @@ def test_the_busy_run_on_nautilus_holds_every_event_and_the_engine_s_shares():
 # ------------------------------------------------------------------------------------------------ no look-ahead
 
 
-def _tamper_check(panel, p, cut, seed, costs=SMALL):
+def tamper_open_too(panel: pd.DataFrame, cut: int, seed: int) -> pd.DataFrame:
+    """``tamper_from`` and each coin's open of bar ``cut`` too (the fill price of the order decided at close
+    cut - 1), its high and low widened to hold it (#105)."""
+    other = tamper_from(panel, cut, seed)
+    rng = np.random.default_rng(seed + 1)
+    frames = {}
+    for a in DL.ASSETS:
+        frame = other[a].copy()
+        o, h, lo = (frame[f].to_numpy(dtype=float, copy=True) for f in ("open", "high", "low"))
+        o[cut] *= float(np.exp(rng.normal(0.0, 0.2)))
+        h[cut], lo[cut] = max(h[cut], o[cut]), min(lo[cut], o[cut])
+        frame["open"], frame["high"], frame["low"] = o, h, lo
+        frames[a] = frame
+    out = pf.make_panel(frames, snapshot_id=panel.attrs["snapshot_id"])
+    assert all(out[(a, "open")].iloc[cut] != panel[(a, "open")].iloc[cut] for a in DL.ASSETS)
+    return out
+
+
+def _tamper_check(panel, p, cut, seed, costs=SMALL, open_too=False):
+    """Tamper from ``cut`` on: nothing decided at a close before ``cut`` moves, and nothing filled before bar ``cut``
+    (with ``tamper_from``, which keeps the open of bar ``cut``, the fill at that open neither). With ``open_too``
+    the open of bar ``cut`` moves too, so a rule that peeks at the next open changes its decision at close cut - 1."""
     sig = DB.dip_signal(panel, p["f"])
     res = nrun(panel, p, costs, sig)
-    other_panel = tamper_from(panel, cut, seed)
+    other_panel = (tamper_open_too if open_too else tamper_from)(panel, cut, seed)
     other_sig = DB.dip_signal(other_panel, p["f"])
     other = nrun(other_panel, p, costs, other_sig)
     for col in res.columns:
         assert np.array_equal(res[col].to_numpy()[:cut], other[col].to_numpy()[:cut]), col
+    filled = cut if open_too else cut + 1  # the fill rows that may not move
 
     def before(r):
         at = r.attrs["orders"] < cut
@@ -584,8 +703,8 @@ def _tamper_check(panel, p, cut, seed, costs=SMALL):
             r.attrs["order_targets"][at].tobytes(),
             r.attrs["order_usd"][at].tobytes(),
             [tuple(x) for x in r.attrs["buys"].to_numpy().tolist() if x[0] < cut],
-            [tuple(x) for x in r.attrs["after_buy"].tolist() if x[0] <= cut],
-            f[f["bar"] <= cut].to_dict("records"),
+            [tuple(x) for x in r.attrs["after_buy"].tolist() if x[0] < filled],
+            f[f["bar"] < filled].to_dict("records"),
             r.attrs["book_values"][:cut].tobytes(),
         )
 
@@ -600,6 +719,7 @@ def test_no_look_ahead_at_the_anchors_of_the_busy_run():
     assert len(anchors) >= 60
     for i, cut in enumerate(anchors[::6]):
         _tamper_check(panel, p, cut, 2000 + i)
+        _tamper_check(panel, p, cut, 3000 + i, open_too=True)
 
 
 @given(
@@ -615,6 +735,7 @@ def test_no_look_ahead(seed, c, i, kind, reading, data):
     p = ladder_params(kind, (0.10, 0.05, 0.10, 0.25), c, i, reading, 1500.0)
     cut = data.draw(st.integers(1, 258))
     _tamper_check(panel, p, cut, seed + 7)
+    _tamper_check(panel, p, cut, seed + 8, open_too=True)
 
 
 @given(seed=st.integers(0, 2**32 - 1), t=st.integers(1, 258), c=st.sampled_from(DS.CEILINGS))
@@ -679,6 +800,56 @@ def test_a_brake_is_refused_and_every_module_gets_its_engine_and_steps_back():
     assert _originals() == before
 
 
+def test_two_runs_in_threads_take_turns_under_the_swap_lock():
+    """``run`` swaps module globals, so runs in two threads of one process take turns (``_SWAP_LOCK``). Rule A, once
+    inside ``run``, waits up to 1 s for rule B to start; B, once started, waits for A to finish. Under the lock B
+    cannot start before A is done: A runs alone, then B, each equal to the same run alone, and the modules get their
+    engine and steps back. Without the lock B would swap in its own engine while A runs, and A's run would never
+    reach A's engine (and B would leave A's swaps in place)."""
+    panel = random_panel(200, 6, (0.07, 0.08))
+    p = sp(setting=(0.10, 0.05, 0.10, 0.25), s0=0.08, f=0.5, floor=0.90)
+    sig = DB.dip_signal(panel, 0.5)
+    alone = nrun(panel, p, COSTS, sig)
+    before = _originals()
+    a_in, b_started, a_done = threading.Event(), threading.Event(), threading.Event()
+    out = {}
+
+    def rule_a(*args):
+        a_in.set()
+        out["B started while A ran"] = b_started.wait(1.0)
+        try:
+            return DS.dip_steady(*args)
+        finally:
+            a_done.set()
+
+    def rule_b(*args):
+        b_started.set()
+        a_done.wait(5.0)
+        return DS.dip_steady(*args)
+
+    def go(name, rule):
+        try:
+            out[name] = ND.run(rule, p, panel, COSTS, sig)
+        except Exception as exc:  # reported by the assertions below
+            out[name] = exc
+
+    threads = [
+        threading.Thread(target=go, args=("A", rule_a)),
+        threading.Thread(target=go, args=("B", rule_b)),
+    ]
+    threads[0].start()
+    assert a_in.wait(30.0)
+    threads[1].start()
+    for th in threads:
+        th.join(60.0)
+    assert out["B started while A ran"] is False
+    for name in ("A", "B"):
+        assert isinstance(out[name], pd.DataFrame), out[name]
+        for col in alone.columns:
+            assert out[name][col].to_numpy().tobytes() == alone[col].to_numpy().tobytes(), (name, col)
+    assert _originals() == before
+
+
 def test_a_step_asked_to_decide_before_it_saw_the_engine_s_value_is_an_error():
     o = [[100.0] * 5, [100.0] * 5]
     step = ND.EngineCeilingStep(DB.ScheduledPlan({}), (0.0, 0.0), 0.5, LIM, ZERO, o, o, 0.9, 0.9, 10.0)
@@ -738,6 +909,39 @@ def test_engine_problems_stop_the_run(monkeypatch):
     monkeypatch.setattr(npf, "_quotes", lambda o, c, i: quotes(o, c, i)[:-2])
     with pytest.raises(ND.NautilusRunError, match="stopped at bar 28 of 29"):
         run()
+
+
+def test_the_fill_checks_fire_at_their_boundaries(monkeypatch):
+    """Each fill check by its boundary (#105). The commission check: Nautilus charging the cost model's fee 5e-10 USD
+    too high on a target order passes (inside its 1e-9 USD), 2e-9 too high stops the run, on a target and on a dollar
+    order, with its own message. The USDC check: a dollar leg bought two 1e-12-unit steps short (its USDC 2e-10 USD
+    above the order's at an open near 100, its bound one step at the open a leg) stops the run."""
+    from lab.costs import fees
+
+    panel = panel_on([100.0, 101.0, 102.0, 103.0], [50.0, 50.5, 51.0, 51.5])
+
+    def dollar(t, w, v):
+        return DL.Dollars(usd=(600.0, 200.0), targets=(0.12, 0.04)) if t == 0 else None
+
+    def target(t, w, v):
+        return (0.3, 0.2) if t == 0 else None
+
+    for decide in (dollar, target):
+        ND.simulate(panel, COSTS, decide)  # as booked: both pass
+    charge = fees.fee_usd
+    for extra in (5e-10, 2e-9):
+        monkeypatch.setattr(fees, "fee_usd", lambda c, n, extra=extra: charge(c, n) + extra)
+        if extra < 1e-9:
+            ND.simulate(panel, COSTS, target)
+            continue
+        for decide in (target, dollar):
+            with pytest.raises(ND.NautilusRunError, match="bar 1: Nautilus charged .* USD, the cost model"):
+                ND.simulate(panel, COSTS, decide)
+    monkeypatch.undo()
+    units = ND._units
+    monkeypatch.setattr(ND, "_units", lambda x: units(x - Decimal("2e-12")))
+    with pytest.raises(ND.NautilusRunError, match="bar 1: the USDC fell by .*, not the 800.0 USD"):
+        ND.simulate(panel, COSTS, dollar)
 
 
 def test_a_re_cut_that_pays_a_commission_stops_a_mixed_run(monkeypatch):
