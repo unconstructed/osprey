@@ -28,7 +28,7 @@ from hypothesis import strategies as st
 
 from lab.config import CONFIG_DIR, load_yaml
 from lab.data.synthetic import synthetic_market
-from lab.runner import holdmix, reference
+from lab.runner import dipsteady, holdmix, reference
 from lab.runner import portfolio as pf
 from lab.runner.interface import BAR_COLUMNS, RESULT_COLUMNS, WEIGHT_TOL, validate_bars, validate_result
 from lab.runner.reference import Costs
@@ -770,6 +770,76 @@ def test_the_hold_this_mix_cap_leaves_steady_s_risk_limits_unchanged(tmp_path):
     edit_steady_entry(tmp_path, f"  {HOLD_MIX_CAP_KEY}: {raw[HOLD_MIX_CAP_KEY]}\n", "")
     without = pf.risk_limits("steady", tmp_path)
     assert HOLD_MIX_CAP_KEY not in load_yaml("risk_levels", tmp_path)["steady"]
+    assert without["sha256"] != lim["sha256"]
+    for key in ("sha256", "path"):
+        del without[key], lim[key]
+    assert without == lim
+
+
+DIP_STEADY_KEYS = {
+    "dip_steady_ceiling_pct_choices": [10, 15, 20],
+    "dip_steady_ceiling_pct_default": 20,
+    "dip_steady_buy_stop_below_ceiling_pts": 2,
+    "dip_steady_fall_measure": "worst_real_24_month",
+}
+DIP_STEADY_BLOCK = """\
+  # The self-directed buy-the-dip tool, Steady version (research/buy-the-dip-steady; owner, 2026-12-10;
+  # NautilusTrader rerun N1 rerun 1, 2026-12-12). Crypto ceilings the customer may pick, % of the wallet. Buys stop
+  # this many points below the ceiling; above the ceiling at a daily check the tool sells back to that level
+  # (always sent; Auto-trade only). 25 fits the plan's test (31.6%) but is not offered (owner, 2026-12-10).
+  dip_steady_ceiling_pct_choices: [10, 15, 20]
+  dip_steady_ceiling_pct_default: 20
+  dip_steady_buy_stop_below_ceiling_pts: 2
+  # Fall measure for this tool (amendment O1): the worst real 24-month fall, judged against
+  # max_drawdown_budget_pct above. Not the Monte Carlo 95th percentile that budget names for our strategies.
+  dip_steady_fall_measure: worst_real_24_month
+"""
+
+
+def test_the_real_file_offers_the_steady_dip_tool_ceilings_10_15_and_20_with_20_as_the_default():
+    """``config/risk_levels.yaml`` as committed: the self-directed buy-the-dip tool, Steady version (owner,
+    2026-12-10 and 2026-12-12, ``reports/director/2026-12-12-owner-answers-buy-the-dip-steady-nautilus.md``): the
+    crypto ceilings the customer may pick are 10, 15 and 20% of the wallet, the default is 20, buys stop 2 points
+    below the ceiling, and the tool is judged on its worst real 24-month fall (amendment O1). The app's rule engine
+    reads these; no ``lab/`` code does. Each key is in the steady entry only, written once, with its type pinned
+    (integers, not floats or bools; the measure a string). The ceilings are among those the study tested, 25 is
+    left out, the default is the top of the choices, and the buy stop is the study's h."""
+    raw = load_yaml("risk_levels")
+    assert sorted(raw) == ["balanced", "bold", "steady"]
+    steady = raw["steady"]
+    assert {k: steady[k] for k in DIP_STEADY_KEYS} == DIP_STEADY_KEYS
+    choices = steady["dip_steady_ceiling_pct_choices"]
+    assert all(type(c) is int for c in choices) and choices == sorted(set(choices))
+    for key in ("dip_steady_ceiling_pct_default", "dip_steady_buy_stop_below_ceiling_pts"):
+        assert type(steady[key]) is int
+    assert type(steady["dip_steady_fall_measure"]) is str
+    assert steady["dip_steady_ceiling_pct_default"] == max(choices)
+    assert all(c / 100 in dipsteady.CEILINGS for c in choices) and 25 not in choices
+    assert steady["dip_steady_buy_stop_below_ceiling_pts"] / 100 == dipsteady.HEADROOM
+    # every offered ceiling leaves Steady's cash floor and coin cap untouched
+    assert all(c <= 100 - steady["min_cash_pct"] and c <= steady["max_coin_pct"] for c in choices)
+    lines = (CONFIG_DIR / "risk_levels.yaml").read_text().splitlines()
+    for key in DIP_STEADY_KEYS:
+        assert key not in raw["balanced"] and key not in raw["bold"]
+        hits = [i for i, x in enumerate(lines) if x.lstrip().startswith(f"{key}:")]
+        assert len(hits) == 1 and hits[0] in steady_lines(lines)
+        assert sum(key in x for x in lines) == 1
+
+
+def test_the_steady_dip_tool_keys_leave_steady_s_risk_limits_unchanged(tmp_path):
+    """``risk_limits("steady")`` is the same with and without the buy-the-dip tool's block (its comments and four
+    keys): the same keys, none of the tool's, and the file's own values. Only ``sha256`` and ``path`` move."""
+    lim = pf.risk_limits("steady")
+    assert not set(DIP_STEADY_KEYS) & set(lim)
+    shutil.copy(CONFIG_DIR / "risk_levels.yaml", tmp_path / "risk_levels.yaml")
+    edit_steady_entry(tmp_path, DIP_STEADY_BLOCK, "")
+    without_raw = load_yaml("risk_levels", tmp_path)
+    assert not set(DIP_STEADY_KEYS) & set(without_raw["steady"])
+    real = load_yaml("risk_levels")
+    assert without_raw["steady"] == {k: v for k, v in real["steady"].items() if k not in DIP_STEADY_KEYS}
+    others = {k: v for k, v in real.items() if k != "steady"}
+    assert {k: v for k, v in without_raw.items() if k != "steady"} == others
+    without = pf.risk_limits("steady", tmp_path)
     assert without["sha256"] != lim["sha256"]
     for key in ("sha256", "path"):
         del without[key], lim[key]

@@ -14,6 +14,16 @@ steady:
   # back to the mix in any 30 days (each a wait of ceil(30 / value) days: 30, 15, 8 and 4); none = no cap (the
   # mix is checked daily). The trade-limit study measured each of them, so the app can show its fees.
   hold_mix_rebalances_per_30d_choices: [1, 2, 4, 8, none]
+  # The self-directed buy-the-dip tool, Steady version (research/buy-the-dip-steady; owner, 2026-12-10;
+  # NautilusTrader rerun N1 rerun 1, 2026-12-12). Crypto ceilings the customer may pick, % of the wallet. Buys stop
+  # this many points below the ceiling; above the ceiling at a daily check the tool sells back to that level
+  # (always sent; Auto-trade only). 25 fits the plan's test (31.6%) but is not offered (owner, 2026-12-10).
+  dip_steady_ceiling_pct_choices: [10, 15, 20]
+  dip_steady_ceiling_pct_default: 20
+  dip_steady_buy_stop_below_ceiling_pts: 2
+  # Fall measure for this tool (amendment O1): the worst real 24-month fall, judged against
+  # max_drawdown_budget_pct above. Not the Monte Carlo 95th percentile that budget names for our strategies.
+  dip_steady_fall_measure: worst_real_24_month
 balanced:
   coins: [BTC, ETH, USDC]        # plus vetted large tokens on Base, once listed
   stop_loss_required: true
