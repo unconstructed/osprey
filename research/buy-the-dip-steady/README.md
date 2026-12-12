@@ -9,12 +9,12 @@ in any two-year period within Steady's 35% over 2017-2022, for every setting a c
 prices, at double costs and with a 500 USD wallet; and it picks a suggested setting at the highest such ceiling. It
 claims no edge.
 
-- **Status 2026-12-12: rerun on NautilusTrader complete, audit pending.** Amendment N1's rerun 1 ran 6,114 runs on
+- **Status 2026-12-12: rerun on NautilusTrader complete and audited (PASS, [nautilus/AUDIT.md](nautilus/AUDIT.md)).** Amendment N1's rerun 1 ran 6,114 runs on
   the NautilusTrader dollar runner, each paired with a fresh reference run: every pair inside the match rule (largest
   F gap 8.1e-11), so the numbers equal run 0's. Worst real fall at 10/15/20/25%: 12.4/19.6/25.8/31.6%, every ceiling
   fits; at the suggested start 21.3%, reshuffled at most 34.7%. Rerun 0 stopped on a fee check (TESTING.md #107) with
-  no number reported. Write-up: [nautilus/NAUTILUS.md](nautilus/NAUTILUS.md); nothing reaches the app before its
-  audit, `risk-officer`'s check and the owner's OK.
+  no number reported. Write-up: [nautilus/NAUTILUS.md](nautilus/NAUTILUS.md); nothing reaches the app before
+  `risk-officer`'s check and the owner's OK.
 - **Status 2026-12-10: run 0 complete, written up and audited (PASS; below).** The plan: [PLAN.md](PLAN.md) is a
   pre-registration by `quant-researcher`, reviewed and committed by the lead on 2026-12-09. `risk-officer` and
   `backtest-auditor` both found it ready after fixes; the fixes are in (PLAN.md section 16). `risk-officer` set the

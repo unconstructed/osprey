@@ -1,7 +1,7 @@
 # buy-the-dip-steady on NautilusTrader (amendment N1, rerun 1)
 
-Written by the lead, 2026-12-12, from `rerun1/summary.json` and `rerun1/runs.csv.gz`. **Audit pending**
-(`backtest-auditor`, `AUDIT.md` here). No number below reaches the app before that audit, `risk-officer`'s check and
+Written by the lead, 2026-12-12, from `rerun1/summary.json` and `rerun1/runs.csv.gz`. **Audited (AUDIT.md,
+2026-12-12: PASS)**; its four required fixes are applied. No number below reaches the app before `risk-officer`'s check and
 the owner's OK (PLAN.md amendment N1, point 6).
 
 ## What ran
@@ -39,8 +39,8 @@ one 12-decimal unit step not sent; decisions on weights to 12 decimals; an order
 any settings" is allowed for the worst real fall** (N1 point 3): run 0 ranked every setting by its real falls, and the
 deepest ladder led every other setting by at least 0.0002, 200 times the tolerance.
 
-Every number below equals run 0's to round-off (the falls to 1e-10; fees a year to about 1e-10 relative, from
-Nautilus's own bookings).
+Every number below that run 0 also logged equals run 0's to round-off: the falls within 8.1e-11, fees a year within
+1.4e-10 percentage points, the counts exactly. The reshuffled falls are new: run 0 computed them for only a few runs.
 
 ## 2. Section 13, point 6 (N1 point 4): the range stands
 
@@ -52,8 +52,8 @@ Nautilus's own bookings).
 | 25% | 31.6% (Kraken 2x 5,000 USD, deepest ladder, start C, window 1) | FITS (not offered) |
 
 No rerun run's fall is above 35% and none failed, so no ceiling is dropped: the plan's range stays 10-25%, its top
-(25%) 3.40 points inside 35%. The app offers 10%, 15% and 20% (the owner, 2026-12-10); 20%, the suggested start's
-ceiling, stands. The worst falls are each ceiling's largest F over its 1,504 dip runs; ties would be broken by N1's
+(25%) 3.40 points inside 35%. The owner's answer of 2026-12-10 names 10%, 15% and 20% for the app, once this audit,
+`risk-officer`'s check and the owner's OK are done; 20%, the suggested start's ceiling, stands. The worst falls are each ceiling's largest F over its 1,504 dip runs; ties would be broken by N1's
 order, and there were none.
 
 ## 3. The numbers for the app (N1 point 3)
@@ -78,17 +78,17 @@ Median reshuffled falls, default ladder: 12.6%, 19.4%, 25.0% and 31.1%.
 | Worst real fall, these settings (376 dip runs, four pools) | **21.3%** (Kraken 2x 5,000 USD, start B, window 12) |
 | Reshuffled fall (98 decision-pool runs) | median 24.7%, largest **34.7%**, 0 runs above 35% |
 | Sales back to the ceiling in 2 years | median 26, largest 39 |
-| Most orders in any 30 days | 9 (of which at most 7 sales) |
+| Most orders in any 30 days | 9 orders, buys and sales together (the most sales in any 30 days: 7) |
 | Fees a year, median | 0.23% (gas, which we pay, 0.10%) |
 | Buy swaps held back at 500 USD | 69% |
-| Against buying the same total in 12 monthly pieces (T_dca = end value / the dca twin's − 1, 98 pairs; a description) | median +2.3%, ahead in 72% of the two-year periods |
+| Against buying the same total in 12 monthly pieces (T_dca = end value / the dca twin's − 1, 98 pairs; a description) | median +2.3%, ahead in 72% of the 98 tests (49 two-year periods, starts B and D) |
 
 ## 4. The draft wording, filled in
 
 `risk-officer`'s draft (reports/risk-officer/2026-12-10-buy-the-dip-steady-range.md, section 4), with the rerun's
-numbers. Changes from the draft: the busy month is 9 orders, not 8 (N1's measure counts every order, buys and sales,
-in any 30 days; at most 7 of them were sales); the settings screen adds the reshuffled fall, as the owner's answer 3
-asks.
+numbers. Changes from the draft: the busy month is up to 7 sales, and up to 9 trades with buys and sales together
+(the draft said 8); the 500 USD sentence counts coin swaps and says how much money that was; the settings screen adds
+the reshuffled fall, as the owner's answer 3 asks.
 
 > **Buy the dip, Steady version.** When the price of your BTC and ETH mix falls 10% below its highest daily close of
 > the past year, this tool buys crypto (75% BTC, 25% ETH) with 10% of your cash. It buys another 10% at each further
@@ -97,13 +97,14 @@ asks.
 >
 > In tests on 2017-2022 prices, the worst drop of the wallet over any two-year period was 21% with these settings,
 > and 26% with any settings at this ceiling. If the same days had come in a worse order, the drop could have reached
-> about 35% with these settings, and 38% with the riskiest settings tested.
+> almost 35% with these settings, and 38% with the riskiest settings tested.
 >
-> Because it sells into rises, it sold about once a month (a median of 26 times in two years, and up to 9 orders in a
-> busy month). Trading fees came to about 0.2% of the wallet a year; we pay the network fee.
+> Because it sells into rises, it sold about once a month (a median of 26 times in two years, and up to 7 times in a
+> busy month; up to 9 trades, buys and sales together). Trading fees came to about 0.2% of the wallet a year; we pay
+> the network fee.
 >
-> Each coin purchase must be at least 10 USD. A smaller one stays in your cash. In a 500 USD wallet, about two in
-> three purchases were held back this way, so the tool bought much less.
+> Each coin purchase must be at least 10 USD. A smaller one stays in your cash. In a 500 USD wallet, about 7 in 10
+> coin swaps were held back this way, about a third of the money it meant to spend, so the tool bought less.
 >
 > These results are hypothetical and come from past prices. They do not promise future results, and a future drop can
 > be deeper.
@@ -125,6 +126,12 @@ there.
 - **T_dca is a description**, not a claim that the tool beats monthly buying.
 - **Only two ladders were rerun**, the default and the deepest, as N1 lists: the worst fall "with any settings"
   rests on run 0's ranking of all 54 ladders plus the match, as N1 point 3 explains.
+- **The 35% test is the worst real fall, by the owner's choice.** Steady's 35% budget in `config/risk_levels.yaml` is
+  written as a Monte Carlo (reshuffled) 95th-percentile fall. For this tool the owner chose the worst real fall
+  instead (amendment O1, 'Fall measure: worst'). Measured the reshuffled way, 20% passes at the suggested start
+  (34.7%) but not with the riskiest settings tested (38.1%; 12 of 392 runs above 35%).
+- **"Any settings" means the settings tested:** the 54 ladders and the four starts the plan tested (crypto at the
+  start of 0 or the ceiling minus 2 points, 50% or 75% BTC). The app must not offer other choices under this wording.
 - **Auto-trade only** (the owner, 2026-12-10): the sales back to the ceiling must happen at the next daily check.
 
 ## Files
