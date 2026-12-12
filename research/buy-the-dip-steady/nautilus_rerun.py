@@ -86,6 +86,7 @@ from lab.runner import holdmix as H
 from lab.runner import nautilus_dollars as ND
 from lab.runner import protect as P
 from lab.runner.nautilus import NautilusRunError
+from lab.runner.portfolio import WEIGHT_COLUMNS
 from lab.runner.reference import Costs
 
 HERE = Path(__file__).resolve().parent
@@ -163,11 +164,24 @@ READINGS = {
     "run's own ordered_usd (point 3: from its own runs only); the pair records both totals.",
     "checks": "dipsteady.check_run, dipbuy.check_order_targets, check_values, check_events (dip) or check_twin (dca, "
     "no hold), dollars.check_dollars at dollars.USDC_TOL and dollars.check_book at nautilus.TOL plus the largest "
-    "nautilus_dollars.unit_step_bound of the run (the tolerances tests/test_nautilus_dollars.py uses).",
-    "measures": "Section 8's measures (dipsteady.run_measures) of a Nautilus run are taken with each fill's fee "
-    "priced by the cost model, usd * rate(usd) + gas: holdmix.money_metrics needs it bit for bit, and Nautilus books "
-    "money to 12 decimals. Each booked fee must be within 1e-9 USD of it (else stop rule 5); the largest gap is "
-    "logged per run (leg_cost_gap_usd).",
+    "nautilus_dollars.unit_step_bound of the run (the tolerances tests/test_nautilus_dollars.py uses). check_run's "
+    "test that a fix comes exactly at a close where the fix floor is breached reads the weight columns rounded to "
+    "nautilus.PRECISION (12) decimals (seen_weights), as the step saw them on Nautilus (nautilus_dollars' documented "
+    "difference: the rule sees the engine's weights to 12 decimals, while the result's columns keep full precision); "
+    "on the reference the step sees the columns themselves, so the identity holds bit for bit there only, and a "
+    "weight within 5e-13 of the breach line would stop a correct Nautilus run (TESTING.md #107).",
+    "measures": "Section 8's measures of a Nautilus run are dipsteady.run_measures on a copy of the run whose fill "
+    "log's fees are the cost model's, usd * rate(usd) + gas, and whose cost column is rebuilt from them over each "
+    "leg's V_open as holdmix.money_metrics recovers it (usd / |weight change|), so that money_metrics' two bit-level "
+    "identities hold by construction: they hold bit for bit on the reference engine only, while Nautilus books each "
+    "fee to 12 decimals and its cost column is its booked commission over its own V_open (rerun 0 stopped on the "
+    "second, 1.2e-12 relative at a 500 USD wallet: TESTING.md #107). The copy changes no return, weight, order or "
+    "buys row, so F, total_return, the sales back to the ceiling and the held share are Nautilus's own. The fee "
+    "measures are then replaced by Nautilus's own bookings (booked_fees): fees_pct_per_year and gas_pct_per_year "
+    "by money_metrics' formula on the legs of rows >= 2, row by row as cost[t] * (C_t - n_t gas) / C_t and "
+    "cost[t] * n_t gas / C_t (C_t the commissions Nautilus booked on row t, n_t its legs, cost[t] Nautilus's cost "
+    "column), and first_cost_pct = 100 * cost[1]. Each booked fee must be within 1e-9 USD of the cost model's (else "
+    "stop rule 5); the largest gap is logged per run (leg_cost_gap_usd).",
     "leg_flags": "Each buy leg (a buys row and a coin): held = held_<coin>; sent = a part above 0, not held, and the "
     "dollar order at the row's close spends above 0 on the coin; kept = a part above 0, neither held nor sent. Equal "
     "between the engines row by row, with the same buys rows (their closes).",
@@ -439,9 +453,19 @@ _CTX: dict = {}
 ASSETS = ("BTC", "ETH")
 
 
+def seen_weights(res: pd.DataFrame) -> pd.DataFrame:
+    """READINGS['checks']: a copy of a Nautilus run whose weight columns are rounded to nautilus.PRECISION decimals,
+    as the step saw them; nothing else changes."""
+    out = res.copy()
+    out.attrs = dict(res.attrs)
+    for col in WEIGHT_COLUMNS:
+        out[col] = [round(w, ND.PRECISION) for w in res[col].tolist()]
+    return out
+
+
 def nautilus_checks(res: pd.DataFrame, piece: pd.DataFrame, costs: Costs, limits: Mapping, sig, total) -> None:
     """READINGS['checks'] on a Nautilus run."""
-    DS.check_run(res)
+    DS.check_run(seen_weights(res))
     DB.check_order_targets(res, limits)
     DB.check_values(res)
     DL.check_dollars(res, piece, costs)
@@ -452,17 +476,56 @@ def nautilus_checks(res: pd.DataFrame, piece: pd.DataFrame, costs: Costs, limits
         DB.check_twin(res, total, None)
 
 
+def _booked_rows(res: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Each fill-log leg's row and the commission Nautilus booked for it (``fills_usd``, in the fill log's order)."""
+    fills, booked = res.attrs["fills"], res.attrs["fills_usd"]
+    rows = res.index.get_indexer(pd.DatetimeIndex(booked["ts"]))
+    if (
+        len(booked) != len(fills)
+        or not np.array_equal(rows, fills["bar"].to_numpy(dtype=np.int64))
+        or [str(x) for x in booked["asset"]] != [str(x) for x in fills["asset"]]
+    ):
+        raise DS.ConsistencyError("Nautilus's booked fills are not the fill log's legs, in its order")
+    return rows, booked["commission_usd"].to_numpy(dtype=float)
+
+
+def booked_fees(res: pd.DataFrame, costs: Costs) -> dict:
+    """READINGS['measures']: fees_pct_per_year, gas_pct_per_year and first_cost_pct from Nautilus's own bookings."""
+    rows, commission = _booked_rows(res)
+    gas = costs.gas_usd_per_trade
+    cost = res["cost"].to_numpy(dtype=float)
+    fees, gas_frac = [], []
+    for t in sorted({int(r) for r in rows.tolist() if r >= 2}):
+        mine = commission[rows == t]
+        paid = math.fsum(mine.tolist())
+        if paid > 0.0:
+            fees.append(cost[t] * (paid - len(mine) * gas) / paid)
+            gas_frac.append(cost[t] * (len(mine) * gas) / paid)
+    year = H.YEAR_DAYS / H._span_days(res.index.asi8)
+    return {
+        "fees_pct_per_year": 100.0 * year * math.fsum(fees),
+        "gas_pct_per_year": 100.0 * year * math.fsum(gas_frac),
+        "first_cost_pct": 100.0 * float(cost[1]),
+    }
+
+
 def nautilus_measures(res: pd.DataFrame, costs: Costs, sig) -> dict:
-    """READINGS['measures']: section 8's measures with each fill's fee priced by the cost model."""
+    """READINGS['measures']: section 8's measures of a Nautilus run, its fees as Nautilus booked them."""
+    rows, commission = _booked_rows(res)
     fills = res.attrs["fills"]
     usd = fills["usd"].to_numpy(dtype=float)
     model = np.array([u * costs.rate(u) + costs.gas_usd_per_trade for u in usd.tolist()], dtype=float)
-    gap = float(np.max(np.abs(fills["cost"].to_numpy(dtype=float) - model))) if len(model) else 0.0
+    gap = float(np.max(np.abs(commission - model))) if len(model) else 0.0
     if not gap <= LEG_COST_TOL:
         raise DS.ConsistencyError(f"a Nautilus fill's fee is {gap!r} USD off the cost model (above {LEG_COST_TOL})")
+    v_open = usd / np.abs(fills["weight_after"].to_numpy(dtype=float) - fills["weight_before"].to_numpy(dtype=float))
+    cost = [0.0] * len(res)
+    for t, part in zip(rows.tolist(), (model / v_open).tolist(), strict=True):
+        cost[t] += part
     priced = res.copy()
+    priced["cost"] = cost
     priced.attrs = {**res.attrs, "fills": fills.assign(cost=model)}
-    return {**DS.run_measures(priced, costs, sig), "leg_cost_gap_usd": gap}
+    return {**DS.run_measures(priced, costs, sig), **booked_fees(res, costs), "leg_cost_gap_usd": gap}
 
 
 def leg_flags(res: pd.DataFrame) -> list[tuple]:

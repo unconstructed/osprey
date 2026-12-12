@@ -695,6 +695,21 @@ every Y, Z, X, M and f choice at a ceiling must fit for the ceiling to be Steady
      measures, run 0's F, the fresh reference run's check and the match result), `start.json` and `RUNLOG.jsonl`.
      `backtest-auditor` audits it (`nautilus/AUDIT.md`) before any number reaches the app; then `risk-officer` and the
      owner, as section 13 and the owner's answers of 2026-12-10 say.
+- **N1 rerun 1 (2026-12-12)**: rerun 0 (real data, on `4c0a423`) stopped on stop rule 5 after about 2 minutes, before
+  any number was reported: the Nautilus run `2:KRAKEN:1x:500:trim:0.1:14:A:dip:0.1:0.1:0.1:1` failed its measures,
+  `holdmix.money_metrics`' check that the fees and gas equal the cost column to 1e-12 relative (0.0015397301546722542
+  against 0.0015397301546741012). That check holds bit for bit on the reference engine only: Nautilus books each fee
+  to 12 decimals, and its cost column is its booked commission over its own V_open, while the script had priced the
+  fills by the cost model. A gap in the rerun script, not in either engine (TESTING.md #107). Changed in
+  `nautilus_rerun.py` only (READINGS 'measures' and 'checks'): section 8's measures of a Nautilus run are taken on a
+  copy whose fill log and cost column are both the cost model's, so `money_metrics`' identities hold by construction,
+  and the fees a year and the first buy's cost are then Nautilus's own bookings; F, the sales back to the ceiling and
+  the held share were and stay Nautilus's own numbers. `dipsteady.check_run`'s test that a fix comes exactly at a
+  breach reads the weights rounded to 12 decimals, as the step saw them on Nautilus. Nothing else changes: the run
+  list, the match rule, the checks' tolerances, what is reported and the stop rules are N1's. Rerun 0's partial
+  outputs stay in `results/buy-the-dip-steady/nautilus/rerun0/` and its RUNLOG lines stay; no number of rerun 0 is
+  reported. Rerun 1 is the first of the two more reruns point 5 (f) allows, run whole on the commit that holds this
+  row, after the full and deep tiers pass on it.
 
 ## 13. Allowed range (`risk-officer`, 2026-12-09, candidate, set before any result)
 

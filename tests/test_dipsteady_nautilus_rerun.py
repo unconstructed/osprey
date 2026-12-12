@@ -1188,3 +1188,125 @@ def test_every_nautilus_run_gets_its_fill_checks_at_the_runner_s_tolerances(run0
             dip = by_id[row["run_id"].replace(":dca:", ":dip:")]
             assert row["total_nt"] == dip["ordered_usd"]  # the Nautilus twin's total is its own dip run's
             assert dip["T_dca"] == dip["v_end"] / row["v_end"] - 1.0
+
+
+# ---------------------------------------------------------------------- TESTING.md #107: what rerun 0 stopped on
+
+
+@pytest.fixture(scope="module")
+def booked():
+    """TESTING.md #107's case on synthetic bars: Kraken window 0, ceiling 0.10, start C, the default ladder, 500 USD at
+    1x. Nautilus books each fee to 12 decimals, and its cost column is its booked commission over its own V_open, so
+    holdmix.money_metrics' bit-level identity of the fees with the cost column fails here, as it did in rerun 0."""
+    ps = panels()
+    first, last = {k: (a, z) for k, a, z in P.rolling_windows("KRAKEN")}[0]
+    piece = H.window_slice(ps["KRAKEN"], first, last, missing=H.MISSING_CLOSES["KRAKEN"])
+    start = R.start_of(0.10, "C")
+    sig = DS.window_signal(DS.dip_signal(ps["KRAKEN"], start[1]), piece.index)
+    costs = R.cost_models(None)[("1x", 500.0)]
+    lim = {"min_cash": 0.20, "max_coin": 0.60}
+    ref = DS.run_dip(DEFAULT, start, 0.10, DS.TRIM, piece, costs, sig, lim)
+    nt = ND.run(DS.run_dip, DEFAULT, start, 0.10, DS.TRIM, piece, costs, sig, lim)
+    return {"ref": ref, "nt": nt, "piece": piece, "sig": sig, "costs": costs, "lim": lim}
+
+
+def test_a_nautilus_run_s_fees_are_its_own_bookings_and_need_no_bit_level_identity(booked):
+    nt, costs, sig = booked["nt"], booked["costs"], booked["sig"]
+    fills, usd_log = nt.attrs["fills"], nt.attrs["fills_usd"]
+    gas = costs.gas_usd_per_trade
+    model = [u * costs.rate(u) + gas for u in fills["usd"].tolist()]
+    priced = nt.copy()
+    priced.attrs = {**nt.attrs, "fills": fills.assign(cost=model)}
+    with pytest.raises(H.ConsistencyError, match="differ from the cost column"):  # the old reading: rerun 0's stop
+        H.money_metrics(priced, costs)
+    booked_fees = usd_log["commission_usd"].tolist()
+    assert booked_fees != model and max(abs(b - m) for b, m in zip(booked_fees, model, strict=True)) <= 1e-12
+    NR.nautilus_checks(nt, booked["piece"], costs, booked["lim"], sig, None)
+    got = NR.nautilus_measures(nt, costs, sig)
+    # Nautilus's own fees by hand: each leg's booked fee over its row's V_open, V_open = the row's commissions over
+    # the cost column (both Nautilus's)
+    rows = [int(np.flatnonzero(nt.index == ts)[0]) for ts in usd_log["ts"]]
+    cost = nt["cost"].tolist()
+    on_row = {t: math.fsum(c for r, c in zip(rows, booked_fees, strict=True) if r == t) for t in set(rows)}
+    later = [(c, on_row[t] / cost[t]) for t, c in zip(rows, booked_fees, strict=True) if t >= 2]
+    years = 365.0 / ((nt.index[-1] - nt.index[0]).total_seconds() / 86400.0)
+    assert got["fees_pct_per_year"] == pytest.approx(100.0 * years * math.fsum((c - gas) / v for c, v in later), rel=1e-12)
+    assert got["gas_pct_per_year"] == pytest.approx(100.0 * years * math.fsum(gas / v for _, v in later), rel=1e-12)
+    assert got["first_cost_pct"] == 100.0 * cost[1]
+    assert got["leg_cost_gap_usd"] == max(abs(b - m) for b, m in zip(booked_fees, model, strict=True))
+    equity = np.cumprod(1.0 + nt["ret"].to_numpy()[1:])
+    assert got["F"] == pytest.approx(-float(np.min(equity / np.maximum.accumulate(np.maximum(equity, 1.0)) - 1.0)), abs=1e-15)
+    assert got["fixes"] == [str(r) for r in nt.attrs["reasons"]].count("limit") >= 1
+    ref = DS.run_measures(booked["ref"], costs, sig)  # the engines agree on the fees to round-off
+    for key in ("fees_pct_per_year", "gas_pct_per_year", "first_cost_pct", "held_share", "fixes"):
+        assert got[key] == pytest.approx(ref[key], rel=1e-9), key
+
+
+def _straddle(breached) -> tuple[float, float]:
+    """Weights (x, y) that the breach test passes in full precision and fails once rounded to 12 decimals, as the step
+    sees them on Nautilus: the fix floor is a round number, so its line sits on the 12-decimal grid (up to round-off)
+    and a weight up to 5e-13 below it rounds onto it."""
+    for k in range(50):
+        y = round(0.03 + 0.000137 * k, 12)
+        grid = [round(round(0.100000001 - y, 12) + j * 1e-12, 12) for j in range(-3, 4)]
+        hi = next(g for g in grid if breached((g, y)))
+        for step in range(1, 50):
+            x = hi - step * 1e-14
+            if round(x, 12) == hi and not breached((x, y)):
+                return x, y
+    raise AssertionError("no straddling weights found")
+
+
+def test_check_run_reads_the_weights_as_the_step_saw_them_on_nautilus(pair, monkeypatch):
+    nt = pair["nt"]
+    ceiling = nt.attrs["ceiling"]
+    breached = DS._breach_test(ceiling["fix_floor"], nt.attrs["limits"]["max_coin"])
+    reasons = [str(r) for r in nt.attrs["reasons"]]
+    orders = np.asarray(nt.attrs["orders"]).tolist()
+    fix_at = [t for t, r in zip(orders, reasons, strict=True) if r == "limit"]
+    x, y = _straddle(breached)
+    assert breached((round(x, 12), round(y, 12))) and not breached((x, y))
+    bent = nt.copy()
+    bent.attrs = dict(nt.attrs)
+    t = fix_at[0]  # a fix the step decided on weights its 12 decimals put on the line, while the columns sit below it
+    bent.loc[bent.index[t], "w_BTC"], bent.loc[bent.index[t], "w_ETH"] = x, y
+    with pytest.raises(DS.ConsistencyError, match="a breach of the fix floor and a fix do not go together"):
+        DS.check_run(bent)  # full precision: what the step never saw
+    DS.check_run(NR.seen_weights(bent))  # 12 decimals, as the step decided on Nautilus
+    seen = []
+    real = DS.check_run
+    monkeypatch.setattr(DS, "check_run", lambda res: (seen.append(res), real(res))[1])
+    NR.nautilus_checks(nt, pair["piece"], pair["costs"], pair["lim"], pair["sig"], None)
+    (got,) = seen
+    for col in ("w_BTC", "w_ETH"):
+        assert got[col].tolist() == [round(w, 12) for w in nt[col].tolist()]
+    assert got["ret"].tolist() == nt["ret"].tolist() and got.attrs is not nt.attrs
+
+
+def test_a_fee_nautilus_booked_off_the_model_moves_the_fees_a_year_by_its_share(booked):
+    """The fees a year and the first buy's cost are Nautilus's bookings, not the cost model's: a fee booked 5e-10 USD
+    above the model (inside LEG_COST_TOL) on the first buy and on a later leg moves them by exactly that fee's share."""
+    nt, costs, sig = booked["nt"], booked["costs"], booked["sig"]
+    usd_log, cost = nt.attrs["fills_usd"], nt["cost"].to_numpy().copy()
+    rows = [int(np.flatnonzero(nt.index == ts)[0]) for ts in usd_log["ts"]]
+    commission = usd_log["commission_usd"].to_numpy().copy()
+    v_row = {t: math.fsum(commission[[r == t for r in rows]]) / cost[t] for t in set(rows)}
+    legs = [rows.index(1), next(i for i, r in enumerate(rows) if r >= 2)]
+    delta = 5e-10
+    for i in legs:
+        commission[i] += delta
+        cost[rows[i]] += delta / v_row[rows[i]]
+    bent = nt.copy()
+    bent["cost"] = cost
+    bent.attrs = {**nt.attrs, "fills_usd": usd_log.assign(commission_usd=commission)}
+    before, got = NR.nautilus_measures(nt, costs, sig), NR.nautilus_measures(bent, costs, sig)
+    years = 365.0 / ((nt.index[-1] - nt.index[0]).total_seconds() / 86400.0)
+    v = v_row[rows[legs[1]]]
+    assert got["fees_pct_per_year"] - before["fees_pct_per_year"] == pytest.approx(100.0 * years * delta / v, rel=1e-3)
+    assert got["gas_pct_per_year"] == pytest.approx(before["gas_pct_per_year"], rel=1e-12)
+    assert got["first_cost_pct"] == 100.0 * cost[1] != before["first_cost_pct"]
+    gas = costs.gas_usd_per_trade
+    model = [u * costs.rate(u) + gas for u in nt.attrs["fills"]["usd"].tolist()]
+    assert got["leg_cost_gap_usd"] == max(abs(b - m) for b, m in zip(commission, model, strict=True)) >= delta - 1e-12
+    for key in ("F", "held_share", "fixes", "v_end", "orders"):  # nothing else reads the fees
+        assert got[key] == before[key], key
