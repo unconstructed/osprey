@@ -34,3 +34,12 @@ much.
 The lead's estimate was about 2 million tokens. The 10 USD minimum adds engine work (the rule needs the wallet's value
 in USD, on both engines), so the whole job is likely about 2.5 million. The plan is written first, within the 2 million;
 the lead asks the owner once, when the plan is ready, about the final estimate and anything the plan needs.
+
+## Later: the plan and its cost (2026-12-13, in chat)
+
+The plan was written as a new study, `research/hold-mix-fees/` (commit `5d41ddf`). The lead told the owner what it does,
+its likely result (wallets up to 5,000 USD probably move to the 50% band with a cap of 1) and its cost: about 2.7
+million tokens to build and run (range 2.3-3.2 million), above the lead's 2.5 million guess. The lead asked: "OK to go
+ahead with building and running it, at about 2.7 million tokens?" The owner answered:
+
+> yes go ahead
