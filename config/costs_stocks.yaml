@@ -1,0 +1,11 @@
+# config/costs_stocks.yaml — US stocks and funds. PLACEHOLDER values, approved by the owner on 2026-12-12
+# (docs/stocks/phase-0.md, section 7) until data-engineer measures them from read-only quotes. Owned like
+# config/costs.yaml: changing it needs the owner's approval (AGENTS.md hard rule 10). Read by lab.costs.stocks.StockCosts.
+venue: us_stocks_via_alpaca   # no commission
+half_spread_bps:              # half the bid-ask spread, paid on every buy and every sale, bps of the trade's notional
+  default: 5                  # other large funds and large stocks: 2-5 bps; the top of the range until measured
+  SPY: 1
+  QQQ: 1
+  DIA: 1
+sell_fee_bps: 0.3             # regulatory fee on sales only (SEC Section 31 + FINRA TAF); 0.278 bps rounded up
+stress_multiplier: 2.0        # every finalist is re-run with all costs doubled
