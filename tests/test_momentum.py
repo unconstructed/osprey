@@ -458,10 +458,15 @@ def test_coin_costs_read_the_small_coin_multiplier(tmp_path):
     assert cc.minor.slippage_bps == tuple((s, 2 * b) for s, b in cc.major.slippage_bps)
     assert cc.minor.gas_usd_per_trade == cc.major.gas_usd_per_trade
     assert cc.minor.aggregator_fee_bps == cc.major.aggregator_fee_bps
-    assert cc.leg_cost("SOLUSDT", 1000.0) == pytest.approx(1000.0 * (10 + 30) / 1e4 + 0.10, rel=1e-15)
-    assert cc.leg_cost("ETHUSDT", 1000.0) == pytest.approx(1000.0 * (5 + 15) / 1e4 + 0.10, rel=1e-15)
+    # the file's values, whatever they are (TESTING.md #89: the placeholders 5 bps / 0.10 USD were typed here)
+    major = Costs.from_yaml()
+    pool, agg, slip, gas = major.pool_fee_bps, major.aggregator_fee_bps, major.slippage(1000.0), major.gas_usd_per_trade
+    assert cc.major == major
+    assert cc.leg_cost("SOLUSDT", 1000.0) == pytest.approx(1000.0 * (2 * pool + agg + 2 * slip) / 1e4 + gas, rel=1e-15)
+    assert cc.leg_cost("ETHUSDT", 1000.0) == pytest.approx(1000.0 * (pool + agg + slip) / 1e4 + gas, rel=1e-15)
     s = cc.stressed(2.0)
-    assert s.minor.pool_fee_bps == 20 and s.minor.gas_usd_per_trade == 0.2
+    assert s.minor.pool_fee_bps == 4 * pool and s.minor.gas_usd_per_trade == 2 * gas
+    assert s.minor.slippage(1000.0) == pytest.approx(4 * slip, rel=1e-15)
     text = (M.CONFIG_DIR / "costs.yaml").read_text()
     for bad in ("", "small_coin_cost_multiplier: 0.5\n", "small_coin_cost_multiplier: true\n"):
         body = "\n".join(x for x in text.splitlines() if not x.startswith("small_coin")) + "\n" + bad
