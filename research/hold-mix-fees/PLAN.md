@@ -443,69 +443,102 @@ any result.
 ### 12.1 The runs
 
 - **Every run behind a number the app shows or a default it suggests.** The offered bands (0.30, 0.50) × the caps a
-  customer can pick (1, 2, 4, 8, none) × the 27 mixes × every rolling window of both sources (60 + 52) × 500, 5,000 and
-  50,000 USD × 1x and 2x: 2 × 5 × 27 × 112 × 3 × 2 = **181,440 runs**.
-- **The full runs** at the same bands and caps, both sources, the three wallet sizes, 1x, without and with the yearly
-  reset: 2 × 5 × 27 × 2 × 3 × 2 = **3,240 runs**.
-- **Total: 184,680 NautilusTrader runs**, each paired with a **fresh reference run** of the same run.
+  customer can pick (1, 2, 4, 8, none) × the 27 mixes × every rolling window of both sources (60 + 52) × 500, 5,000,
+  15,000 and 50,000 USD × 1x and 2x: 2 × 5 × 27 × 112 × 4 × 2 = **241,920 runs**.
+- **The full runs** at the same bands and caps, both sources, the four wallet sizes, 1x and 2x (the label reads both,
+  12.5), without and with the yearly reset: 2 × 5 × 27 × 2 × 4 × 2 × 2 = **8,640 runs**.
+- **Total: 250,560 NautilusTrader runs**, each paired with a **fresh reference run** of the same run. Each has its row in
+  run 0 (sections 5 and 11).
 - The data and costs are run 0's, with the same snapshot, panels and minimum, and HMC 3's guards.
 
-**Projection.** buy-the-dip-steady's rerun took about 0.08 s a pair on 730-row windows. At about 0.05 s for a 365-row
-pair and 0.2 s for a 2,190-row pair: 181,440 × 0.05 + 3,240 × 0.2 ≈ 9,700 s, **about 160 CPU-minutes**, about 45
-minutes of wall time on 4 workers. `nautilus_rerun.py --time` measures it first on synthetic bars, both engines
-together. Above **300 CPU-minutes** the rerun refuses.
+**Projection.** buy-the-dip-steady's rerun took about 0.08 s a pair on 730-row windows. At about 0.065-0.07 s for a
+365-row pair (`backtest-auditor`'s review) and 0.2 s for a 2,190-row pair: 241,920 × 0.07 + 8,640 × 0.2 ≈ 18,700 s,
+**about 290-310 CPU-minutes**, about 75-80 minutes of wall time on 4 workers. `nautilus_rerun.py --time` measures it
+first on synthetic bars, both engines together. **Above 480 CPU-minutes the rerun does not start, and the lead asks the
+owner** (L3, section 14).
 
 ### 12.2 The match rule (fixed now)
 
 For each pair, the reference side is a fresh run on the rerun's commit. **It must first reproduce run 0's logged
-`path_hash`, F and customer fees bit for bit**, read from `results/hold-mix-fees/run0/runs.parquet` at full precision
-(its SHA-256 goes in the rerun's start record), or the rerun stops. The NautilusTrader run then matches when:
+`path_hash`, F and customer fees bit for bit**, read from the reported run's `runs.parquet` (run 0's, or its amendment
+run's) at full precision (its SHA-256 goes in the rerun's start record), or the rerun stops. The NautilusTrader run
+then matches when:
 - **these are equal:** the order closes, reasons, in-wait flags, closes held by the wait, closes below the minimum,
-  and each order's kept coins;
-- **these are within 1e-6:** each sent swap's USD at the fill (of the wallet's value at its order's close); F (a share
-  of the wallet); customer fees and gas a year (in percentage points); and d̄;
+  each order's kept and forced coins, and the kept-swap counts (so the held-back share);
+- **these are within 1e-6:** each sent swap's USD at the fill and the smallest swap (each of the wallet's value at its
+  order's close); F, the worst day, the 7-day fall, and the largest swap's and the largest day's turnover's shares of
+  the wallet; customer fees and gas a year (in percentage points); and d̄;
 - **these are equal:** D_out, the in-band share, the longest spell out of band, the rebalance counts and the most
-  trades in any 30 days.
+  trades in any 30 days;
+- **each row's return** is within 1e-9 plus `unit_step_bound` (documented difference (3) below), so the reshuffled
+  fall (12.3 item 8) is NautilusTrader's own; the largest difference is logged per pair.
 
-**Gaps.** Every gap is triaged before any number is shown. A gap may stand only if it is traced to a documented
-difference between the engines, listed in NAUTILUS.md with its cause and its effect on the reported numbers. These
-differences are documented in `nautilus_portfolio.py`, `nautilus_dollars.py` and TESTING.md #83, #87, #104 and #105:
-- the rule sees weights to 12 decimals, so a weight within 1e-9 of a band edge or a limit, or a nominal swap within 1e-6
-  USD of 10 USD, can be judged differently;
-- a leg of at most `MIN_LEG` is not sent;
-- units are rounded to 1e-12 (`unit_step_bound`).
+**Re-cuts are not swaps.** On NautilusTrader a kept coin's fee share moves it by a zero-commission re-cut (section
+15.1). Re-cut fills are left out of the legs, gas, trade sizes and the smallest swap, and each is compared with the
+reference's pro-rata share to `TOL` plus `unit_step_bound`.
 
-A bug in this study's code is fixed with a regression test and a dated amendment, and the rerun runs again whole. A
-bug in a NautilusTrader runner goes to `lab-engineer`, with a regression test, and then the rerun runs again whole.
-**The match rule is met** when every pair is inside it or stands as a documented difference. If a gap is still
-unexplained after the allowed reruns (section 12.6 (f)), the app shows nothing from this study and the lead asks the
-owner.
+**Gaps, triaged by the script.** This departs from buy-the-dip-steady's N1, where a gap could stand on the lead's
+triage (in the event none had to). Here a gap stands only if the script finds all three:
+- (a) the pair matches on every close before the first close where the two engines decide differently;
+- (b) at that close, the reference step, handed NautilusTrader's recorded `seen_weights` (12 decimals) and
+  `seen_value`, decides as NautilusTrader did;
+- (c) the input that decided lies within its derived bound of its line: for the minimum, |u_a − m| ≤ V_t × 5e-13 +
+  |T_a − w_a| × |ΔV_t|, with ΔV_t the difference of the two engines' values at close t; for a band edge or a limit,
+  the weight within 5e-13 plus the two engines' weight difference at t.
+
+The documented differences behind such gaps (`nautilus_portfolio.py`, `nautilus_dollars.py`, TESTING.md #83, #87,
+#104 and #105): (1) the rule sees weights and V to 12 decimals; (2) a leg of at most `MIN_LEG` is not sent; (3) units
+are rounded to 1e-12 (`unit_step_bound`). After the first differing decision the pair is not compared further. The
+report gives the number of standing gaps and the settings, wallet sizes and windows they touch, and NAUTILUS.md lists
+each one. The lead's triage cannot add a standing gap.
+
+**Bugs.** A bug in a file of run 0's config hash (section 13: `holdmin.py`, the reference keep engine, `run.py` and the
+rest) needs an amendment run of run 0 first (stop rule 7, within its 2, with its dated row), and the rerun then pairs
+against that reported run. A bug in a NautilusTrader file (the NautilusTrader keep module, `nautilus_portfolio.py`,
+`nautilus_dollars.py`, `lab/costs/fees.py`: not in run 0's config hash, pinned by hash in the rerun's start record) goes
+to `lab-engineer` with a regression test and a dated amendment, and the rerun runs again whole. A bug in the rerun
+script is fixed with a regression test and a dated amendment, and the rerun runs again whole. **The match rule is met**
+when every pair is inside it or stands as a gap passing (a)-(c). If a gap fails (a)-(c) after the allowed reruns
+(section 12.6 (f)), the app shows nothing from this study and the lead asks the owner.
 
 **How a NautilusTrader run's money numbers are measured** (TESTING.md #107, buy-the-dip-steady's "N1 rerun 1",
 pinned now). Section 8's money measures are taken on a copy whose fill log and cost column are both the cost model's,
 so `holdmix.money_metrics`' identities hold by construction. The fees and gas a year are then NautilusTrader's own
 bookings. Every fee it booked must be within 1e-9 USD of the cost model, or the rerun stops. F, the counts and the
-closeness numbers come from NautilusTrader's own returns and weights. Checks that compare weights with a line (a band,
-a limit, the minimum) read the weights to 12 decimals, as the rule saw them.
+closeness numbers come from NautilusTrader's own returns and weights. Checks that compare weights or V with a line (a
+band, a limit, the minimum, `check_targets`) read `seen_weights` and `seen_value`, as the rule saw them.
 
 ### 12.3 What the app may show (computed from the NautilusTrader runs only)
 
-1. **The defaults:** section 9.3 for each bracket (band, cap and label), with N_G(b) for each offered band (the cap
-   the app recommends when a customer picks that band). A value of N_G(b) above L is shown as "above the 2 the app
-   sets on its own".
-2. **For each offered band and cap, and each wallet size:** the typical rebalances a month, customer fees a year (gas
-   apart, as ours), distance from target and days out of band a year (medians over Kraken's 1x pool of 27 mixes × 60
-   windows, with Binance's next to them), and the held-back share.
-3. **For each mix, offered band and cap: the worst real fall.** This is the largest F over the mix's runs at that
-   setting: Kraken's and Binance's 12-month windows and full runs, the three wallet sizes, 1x. It is reported with the
-   run that gave it.
-4. **The worst single day** for each mix and offered setting, over the full runs: the worst day next to the
-   loss-limit setting.
+Every number is computed on the NautilusTrader runs of 12.1, never on run 0, with the pool and statistic pinned here
+(`backtest-auditor`'s review). "Median" is `numpy.median` (an even count averages the two middle values). A maximum's
+run is the first in the pool's order: Kraken before Binance, wallet size rising, 1x before 2x, window k rising, full
+runs last, no reset before the yearly one. Counts and shares of counts are pooled sums over the pool, never medians of
+ratios.
+
+1. **The defaults:** section 9.3 for each bracket (band, cap, label and margin), with N_G(b) for each offered band (the
+   cap the app recommends when a customer picks that band). Pool: the rolling windows of both sources at both cost
+   levels and every wallet size of the bracket. A value of N_G(b) above L is shown with its number and "above the 2 the
+   app sets on its own"; "more than 8" is shown as such.
+2. **For each offered band and cap, and each wallet size:** rebalances a month, customer fees a year (gas apart, as
+   ours), distance from target and days out of band a year: medians over Kraken's 1x windows (27 mixes × 60 = 1,620
+   runs), with Binance's (27 × 52 = 1,404) and Kraken's 2x medians next to them. The held-back share: the pooled kept
+   swaps over the pooled kept + sent swaps of the same Kraken 1x runs.
+3. **For each mix, offered band and cap: the worst real fall.** The largest F over that setting's runs at both cost
+   levels: Kraken's and Binance's 12-month windows and full runs (without and with the yearly reset) at the four wallet
+   sizes, 928 runs; the 1x-only value next to it. It is reported with the run that gave it.
+4. **The worst single day** for each mix and offered setting: the lowest daily return over that setting's full runs
+   (both sources, both resets, the four wallet sizes, both cost levels: 32 runs), next to the loss-limit setting.
 5. **For each crypto share, at each default:** the most trades back to the mix in any 30 days, limit fixes included
-   (for "a Steady limit hit can add trades").
-6. **Trade sizes** for each offered setting and crypto share (the largest swap and the largest day's turnover, as a
-   share of the wallet; the smallest swap in USD), for the per-trade and per-day caps of the auto-trading permission.
-7. **Gas per customer a year** at each offered cap (our cost).
+   (for "a Steady limit hit can add trades"): the largest over the default's runs (its band and cap, the bracket's
+   wallet sizes, both sources, both cost levels, windows and full runs) and over the mixes of that share.
+6. **Trade sizes** for each offered setting and crypto share, for the per-trade and per-day caps of the auto-trading
+   permission: the largest swap and the largest day's turnover as a share of the wallet (the largest over the
+   setting's runs at every wallet size, both sources, both cost levels, windows and full runs); and, per wallet size,
+   the smallest band, reset or first-buy swap in USD at the fill, with the smallest limit-fix and forced swaps apart.
+   Re-cuts are not swaps (12.2).
+7. **Gas per customer a year** for each offered band and cap and each wallet size (our cost): the median USD a year
+   over Kraken's 1x windows, with the 2x median next to it.
 8. **The reshuffled fall** (a description, as for the dip tool). For each mix and offered setting, on the Kraken 1x
    5,000 USD windows' own daily returns (`block_bootstrap_drawdowns`, mean_block 20, n_sims 1,000, seed 0; the fall is
    −`numpy.percentile(dd, 5)`), the median and the largest over the 60 windows. It resamples a run's own returns and
@@ -519,18 +552,28 @@ Every number is labelled "hypothetical: simulated on 2017-2022 prices, in-sample
 Section 9.3 is computed on the rerun's runs, and that value is the app's. It must equal run 0's section 9.3 output. If
 the two differ, the lead triages the difference before anything is shown. With every pair matched, a difference can
 come only from a gap standing as a documented difference, or from a median within the tolerance of a threshold. Both
-values and the cause are reported.
+values and the cause are reported. Any MISSING input makes the output MISSING (9.3); it is never filled from run 0.
 
 ### 12.5 The risk label of a mix (the lab's reading of an open question)
 
-`docs/app/features.md` leaves open which number decides the label. This plan pins the lab's reading, in the same
-family as the owner's choice for the dip tool (worst real fall, 2026-12-10). **A mix's label number is the largest of
-12.3 item 3 over every offered band and cap: its worst real fall with any settings the app offers.** The mix is
-labelled Steady if that number is at most 0.35 (exactly 0.35 fits), and "Balanced or Bold" otherwise. Where Balanced
-ends and Bold begins stays open. A mix with a failed run is MISSING and gets no label. Every offered setting is in the
-list, so "with any settings the app offers" is literally what was computed. The owner may choose another measure: the
-12-month and full-run falls, the reshuffled falls and the per-setting falls are all reported, so nothing needs to be
-rerun.
+Fixed by the lead before any code or run (L2, section 14), on `risk-officer`'s review.
+- **The label number** of a mix is its worst real fall at every setting the app offers: the largest of 12.3 item 3
+  over the offered bands and caps, so over their 12-month windows and full runs (the yearly reset counts), both
+  sources, the four wallet sizes, at 1x and 2x (9,280 runs a mix).
+- **The line** is Steady's `max_drawdown_budget_pct`, read through `portfolio.risk_limits("steady")` (0.35 today), with
+  `config/risk_levels.yaml`'s SHA-256 in both start records. The mix is labelled Steady if its number is at most the
+  line (exactly the line fits), and "Balanced or Bold" otherwise; where Balanced ends and Bold begins stays open. A
+  budget read as TBD makes every label MISSING (a real run refuses it: 12.6 (d), section 13).
+- **MISSING is never shown as Steady.** A mix with a failed run in its pool is MISSING, and the app does not offer it
+  under Steady until a rerun labels it.
+- **The label covers only what was tested.** The app offers only the tested mixes (27), bands (0.30, 0.50), caps (1,
+  2, 4, 8, none) and resets (none, yearly), and the label is for wallets of 500 USD or more.
+- **Next to each label number,** the report gives the mix's limit-only worst fall: run 0's limit-only runs, the same
+  sources, windows, wallet sizes and cost levels (reference engine, a description, not shown in the app).
+- **Customer wording:** "worst drop in 2017-2022 (any 12 months or the whole period)".
+- The measure was fixed knowing HMC run 0's falls (section 2). A later change can only move mixes out of Steady, and
+  is recorded as made after the results, with the labels under both measures shown. The 12-month and full-run falls,
+  the 1x-only falls and the reshuffled falls are all reported, so another measure needs no rerun.
 
 ### 12.6 Stop rules for the rerun
 
@@ -540,10 +583,14 @@ rerun.
     snapshot, bars hash, panel hashes and row counts must be run 0's.
 (c) Every `lab/` and `config/` file in run 0's start record must be byte-identical to its SHA-256 there, or the rerun
     refuses (a change needs its own dated amendment first). `uv.lock` and `pyproject.toml` are recorded, not pinned.
-    New files (the rerun script and its tests) are recorded by hash.
+    New files (the rerun script and its tests) and the NautilusTrader files (12.2, "Bugs") are pinned by hash in the
+    rerun's start record. `risk-officer` makes no edit to `config/risk_levels.yaml` from run 0's start until the
+    rerun's start (agreed in its review); a needed edit waits, or gets a dated amendment first.
 (d) The start record (commit, clean tree, config hash, snapshot, the SHA-256 of run 0's `start.json` and
-    `runs.parquet`) and a line in `nautilus/RUNLOG.jsonl` are written before any bar is read.
-(e) The projection guard of section 12.1.
+    `runs.parquet`, and Steady's limits, budget, L and cap choices as read with `config/risk_levels.yaml`'s SHA-256)
+    and a line in `nautilus/RUNLOG.jsonl` are written before any bar is read. A real rerun refuses unless min cash
+    reads 0.20, the coin cap 0.60, the budget 0.35, L 2 and the choices [1, 2, 4, 8, none].
+(e) The projection guard of section 12.1 (480 CPU-minutes, L3).
 (f) Every run is logged, one row per run; a failed one keeps its error and traceback. A failed run makes the numbers it
     feeds MISSING (its setting's medians, and its mix's falls and label). A crashed rerun is run again whole under a
     dated amendment, never resumed. There is one real rerun, plus at most 2 more for a crash, a consistency stop or a
@@ -560,23 +607,40 @@ rerun.
   values, the fresh reference check and the match result), `start.json` and `RUNLOG.jsonl`.
 - `backtest-auditor` audits run 0 and the rerun together in one AUDIT.md (the lead may split it). Then `risk-officer`
   checks the labels and drafts the customer wording, and the owner gives the OK before any number reaches the app.
+- `runs.csv.gz` (250,560 rows) is tracked whole if under 45 MB; above that, the tracked copy holds the 1x rows and
+  records the full table's rows, bytes and SHA-256 (buy-the-dip-steady's rule).
+
+**App controls, written now for the lead's update of the docs** (`risk-officer`'s review):
+- The router sends no band, reset or first-buy swap under 10 USD, except a forced one that keeps a Steady limit (edge
+  case 10). A Steady limit fix is always sent whole, also inside the wait.
+- The app offers only the tested mixes, bands, caps and resets, and the label is for wallets of 500 USD or more (12.5).
+- A MISSING label is never shown as Steady.
+- When costs are measured again before launch, each default's 1x runs (its bracket's pool, 9.3) are rerun on
+  NautilusTrader with the new costs. A default whose median customer fees then fail FEE_MAX at 1x is withdrawn to
+  "NO BAND MET THE CONDITIONS" until the owner decides.
 
 ## 13. Logging, outputs and the config hash
 
 HMC 12, with this study's names:
-- `results/hold-mix-fees/run<k>/`: `runs.parquet` (1,052,676 rows), `limit_only_bands.parquet`, `checks.parquet` (the
+- `results/hold-mix-fees/run<k>/`: `runs.parquet` (1,121,472 rows), `limit_only_bands.parquet`, `checks.parquet` (the
   71,118 checks), `failures.parquet`, `blocks/`, `summary.json`, `decision.json`.
 - Tracked, in `research/hold-mix-fees/`: `RUNLOG.jsonl`; `runs.csv.gz` (gzip level 9, mtime 0), with one row per
   configuration, source, wallet size and cost level (closeness now differs by wallet size and cost), HMC's columns
-  plus section 8's, and **48,924 rows** (rolling grid 13,608, full runs 27,216, limit-only 3,888, other first-buy
-  reading 1,944, M0 2,268), checked by `run.py`; `falls.csv`; `decision.json`; and RESULTS.md (written by the lead).
-- **The start record, before any bar is read:** HMC's fields, plus the minimum, the cap choices and L as read, the
-  SHA-256 of `../hold-mix-cap/runs.csv`, and `holdmin.READINGS_PINNED`.
+  plus section 8's, and **53,460 rows** (rolling grid 13,608, full runs 27,216, limit-only 3,888, other first-buy
+  reading 1,944, M0 2,268, and 15,000 USD 4,536: rolling 1,080, full runs 2,160, limit-only 1,296), checked by
+  `run.py`; `falls.csv`; `decision.json`; and RESULTS.md (written by the lead).
+- **The start record, before any bar is read:** HMC's fields, plus the minimum, the cap choices and L as read,
+  Steady's limits and budget as read with `config/risk_levels.yaml`'s SHA-256, the SHA-256 of
+  `../hold-mix-cap/runs.csv`, and `holdmin.READINGS_PINNED`. A real run refuses unless min cash reads 0.20, the coin
+  cap 0.60, the budget 0.35, L 2 and the choices [1, 2, 4, 8, none] (stop rule 11); a dry run records them, and with
+  the budget TBD its labels are MISSING.
 - **The config hash** covers this PLAN.md and `run.py`; `lab/runner/holdmin.py` and the keep engine (section 15.1);
   `holdmix.py`, `dollars.py`, `portfolio.py`, `reference.py`, `interface.py` and `steady.py`; `lab/data/panel.py`,
   `catalog.py` and `external.py`; `lab/config.py`; every `.py` in `lab/validation/`; `config/costs.yaml`,
   `splits.yaml` and `risk_levels.yaml`; `pyproject.toml`; `uv.lock`; and the pinned values (the grid, windows,
-  thresholds, h, m and the readings).
+  thresholds, h, m and the readings). The NautilusTrader files (the NautilusTrader keep module, `nautilus_portfolio.py`,
+  `nautilus_dollars.py`, `lab/costs/fees.py`) are not in it and not in run 0's start record: run 0 does not use them,
+  and the rerun pins them by hash (12.6 (c)).
 - **Synthetic dry runs** are as HMC 12. They never write into `results/hold-mix-fees/` or the repo.
 - **MLflow: none.** There is no Optuna study. The Parquet tables and tracked files are the record, a declared deviation
   as in HMC.
@@ -595,17 +659,21 @@ HMC 12, with this study's names:
   - the cross-check with HMC's `runs.csv`;
   - the reasons aligned with the orders, a non-limit order less than W days after the previous counted order, an
     order inside the wait that is not a limit order, and more non-limit orders in some 30 days than ceil(30 / W);
-  - **the minimum check, on every run.** From the result's weights and values at each close, every sent band or reset
-    swap has u_a ≥ m, every kept coin u_a < m, every band order has an out-of-band coin with u_a ≥ m, every close below
-    the minimum is one, and every limit order is sent whole;
+  - **the minimum check, on every run.** From `seen_value` and `seen_weights` at each close: every sent band or reset
+    swap has u_a ≥ m; every kept coin has T_a > 0 and 0 < u_a < m; no coin with u_a = 0 is counted; every band order
+    has an out-of-band coin with u_a ≥ m; every close below the minimum is one; every limit order is sent whole; no
+    band or reset order's nominal targets fail `check_targets`; and every forced coin is one whose keeping would fail
+    it;
   - the fees and gas against the cost column;
   - an independent book of coin units and USDC, with kept coins, on every 9th run (each block's first run among them);
   - a slice's row count wrong, or a close after 2023-01-01.
-- **9.** The throughput guard is 300 CPU-minutes.
+- **9.** The throughput guard is 300 CPU-minutes for run 0 (480 for the rerun, L3).
+- **11 (new).** A real run refuses unless Steady's limits, budget, L and cap choices read as section 13 says.
 
 **Order of work.**
-1. The lead commits this plan. One review follows (`backtest-auditor` on method and counts; `risk-officer` on
-   sections 9.3, 12.3 and 12.5). Its changes come in as dated rows below, before any code.
+1. The lead commits this plan (`5d41ddf`). One review follows (`backtest-auditor` on method and counts;
+   `risk-officer` on sections 9.3, 12.3 and 12.5). Its changes come in as dated rows below, before any code (done:
+   R1, L1-L3).
 2. `lab-engineer` builds the keep order on both engines (section 15.1), with its tests and its real-data parity check.
 3. `quant-researcher` builds the rule, `run.py`, `nautilus_rerun.py` and their tests (sections 15.2-15.4). One code
    review and its fix check follow.
@@ -617,6 +685,27 @@ HMC 12, with this study's names:
 
 **Amendments.** Dated, written in this list and committed before the run they affect.
 - **N1 (2026-12-13, with this plan, before any code or run):** the NautilusTrader rerun of section 12.
+- **R1 (2026-12-13, before any code or run):** the reviews of `backtest-auditor` and `risk-officer` on `5d41ddf`,
+  applied in place: 15,000 USD wallets and the bracket {15,000, 50,000} (sections 1, 5, 9.3, 11, 12.1, 13, 16); sent,
+  kept and neither coins, and `check_targets` before the minimum (4.1-4.3, 8, 9.4, stop rule 8); `seen_value` and
+  `seen_weights` (4.2, 12.2, 15.1); rules B-D per (s, V, k) in `holdmin`, N_up,rob, rule E on run 0 only, the boom
+  label and MISSING on the rerun (9.1, 9.3, 12.4); each default's margin (9.3, 10); the match rule's added measures,
+  re-cuts, the triage by the script and the bug path (12.2); every app number's pool and statistic (12.3); the label
+  read from `config/` at both cost levels, with the 2x full runs (12.1, 12.5); the refusals on Steady's limits,
+  budget and L (12.6, 13, stop rule 11); the app controls (12.7); edge cases 10-13; section 1's slips; the tests of
+  section 15.
+- **L1 (2026-12-13, lead's decision before any code or run; cannot change after any run 0 number except to become
+  stricter):** section 9.3's fallback stands as written. N_G(b) stays the largest over both cost levels; only
+  acceptability drops the 2x test. After run 0 it can only be dropped. The lead reports that the owner was told in
+  plain words that small wallets would likely move to 50% with a cap of 1, and said "yes go ahead".
+- **L2 (2026-12-13, lead's decision before any code or run; cannot change after any run 0 number except to become
+  stricter):** the label measure of 12.5: the worst real fall at every setting the app offers (the yearly reset
+  counts), at 1x and 2x, over 12-month windows and full runs, read against `max_drawdown_budget_pct` from `config/`.
+  It was chosen knowing HMC run 0's falls (section 2). A later change can only move mixes out of Steady, and is
+  recorded as made after the results, with the labels under both measures shown.
+- **L3 (2026-12-13, lead's decision before any code or run; cannot change after any run 0 number except to become
+  stricter):** the rerun's projection guard is 480 CPU-minutes (local compute, no money; about 2 hours on 4 workers),
+  pinned before run 0. Above 480 the rerun does not start, and the lead asks the owner.
 
 ## 15. Code to build, and its tests (TESTING.md section 7, hard rule 11)
 
@@ -624,6 +713,11 @@ Each file ships with its tests, and with the builder's hand breaks (each one fai
 log, from row #108. No file that a finished study hashes is edited: `portfolio.py`, `dollars.py`, `holdmix.py`,
 `dipsteady.py`, `nautilus_portfolio.py`, `nautilus_dollars.py`, `reference.py` and the others (a real bug excepted,
 with its regression test and bug row).
+
+Every test file uses TESTING.md section 7's patterns, including **real prices are discrete** (prices with the few
+decimals real quotes have, so that a nominal swap lands exactly on 10 USD and a weight exactly on a band edge or a
+limit) and **stand-ins for recorded state** (copies of `../hold-mix-cap/runs.csv` and `config/risk_levels.yaml` in
+`tmp_path`, every value set by key, no test depending on what the repo holds today).
 
 ### 15.1 The keep order on both engines (`lab-engineer`; for example `lab/runner/keep.py` and `nautilus_keep.py`)
 
@@ -634,7 +728,11 @@ with its regression test and bug row).
   exactly 0: no swap and no gas. Its share of the fill's costs follows `portfolio._simulate`'s pro-rata rule.
 - On NautilusTrader, a kept coin gets no market order. Its fee share moves it as a zero-commission re-cut
   (`fees.RECUT_TAG`), of whatever size; today's re-cut covers only legs of at most `MIN_LEG`.
-- The decision step is handed the engine's weights (to 12 decimals on NautilusTrader) and the engine's value.
+- The decision step is handed the engine's weights and value (both to 12 decimals on NautilusTrader), and the engine
+  records them at every close (attrs `seen_weights` and `seen_value`). Both expressions are pinned in the docstring
+  and by a test (section 4.2).
+- A re-cut fill is flagged in the fill log. It is not a swap, and the measures leave it out of legs, gas, trade sizes
+  and the smallest swap (12.2).
 
 **Tests.**
 - With no kept coin: `dollars.simulate` (so `portfolio._simulate`) bit for bit, and `nautilus_dollars.simulate`'s run.
@@ -642,6 +740,7 @@ with its regression test and bug row).
 - Accounting against an independent book of coin units and USDC (hypothesis, at zero, 1x and 2x costs and a heavy
   model).
 - Tamper-the-future: the open of bar cut kept (#96) and moved too (#105).
+- `seen_value` and `seen_weights` by hand on both engines; a re-cut fill flagged and never counted as a leg.
 - Parity of the reference and NautilusTrader to `TOL` on drawn panels with kept coins (with `unit_step_bound`), and
   the documented differences by hand.
 - A real-data parity script: Kraken and Binance daily (the catalog has no hourly bars), train window only, 1x and 2x,
@@ -657,7 +756,8 @@ with its regression test and bug row).
 - `hold_mix_min(params, bars, costs, min_swap_usd=MIN_SWAP_USD)`, on HMC's `hold_mix` parameters.
 - Section 8's new measures, the minimum check, sections 9.2-9.3 and 12.5 as pure functions on run tables, and
   `READINGS_PINNED`.
-- HMC's rules come from `holdmix` unchanged.
+- Per-(s, V, k) versions of HMC's rules B, A, C and D (section 9.1); rule E and the boom-year helpers come from
+  `holdmix` unchanged.
 
 **Tests.**
 - `MIN_SWAP_USD == dipsteady.MIN_SWAP_USD`.
@@ -666,8 +766,16 @@ with its regression test and bug row).
 - Every edge case of section 4.3 by hand: a band break under the minimum (no order, no clock, recorded), a partial
   rebalance (counted, the wait restarted, the kept coin out of band), a reset under the minimum, a limit fix with a 0.50
   USD swap sent, a first-buy swap under 10 USD on a small wallet, and the minimum judged before the wait.
+- Edge cases 10-13: the 250 USD example by hand (BTC's 30 USD swap sent, ETH's 7.5 USD swap forced, cash 22% and not
+  19%) and a case where keeping passes `check_targets` (ETH kept); a band break under the minimum with a reset due (a
+  reset); no first buy (no order ever); an f = 1 mix whose ETH is never sent, kept or counted.
+- The minimum check reads `seen_value` and `seen_weights`; fed values recomputed afterwards, it fails a hand case at
+  12 decimals.
+- The path hash moves with a kept coin, a forced coin or a close below the minimum.
 - **Identity:** with m = 0, `holdmix.hold_mix` bit for bit (hypothesis, every attribute), so HMC's identities carry
   over.
+- **The per-(s, V, k) rules B, A, C and D equal `holdmix`'s output bit for bit** on a table where every setting
+  carries the 5,000 USD 1x closeness.
 - The paths are equal across costs and wallet sizes wherever the minimum never acts (hypothesis), and they differ, by
   hand, where it does.
 - **Tamper-the-future** (hypothesis; cuts at band orders, kept coins, closes below the minimum and limit fixes, and the
@@ -678,14 +786,17 @@ with its regression test and bug row).
 - The new measures by hand.
 - Sections 9.2 and 9.3 on hand-made tables at every boundary: max(N\*, 1); eligibility at exactly L; acceptability at
   exactly RATE_MAX and FEE_MAX; the fallback; NO BAND; the brackets; the wider-band condition.
-- The label: exactly 0.35 fits and one ulp more does not.
+- The label: exactly the budget as read fits and one ulp more does not; a budget of TBD gives MISSING; a MISSING mix
+  is never Steady. Each default's margin (fees at 2x, fee headroom) by hand.
 
 ### 15.3 `research/hold-mix-fees/run.py` (`quant-researcher`)
 
 HMC's `run.py`, adapted: the new pins, the minimum, the per-(s, V, k) readings, M0, the new checks, section 9.3 and the
 outputs of section 13. Tests: `test_holdmix_run.py`'s list, adapted, plus:
 - the snapshot and bars pins;
-- the cap-choice and L guards;
+- the cap-choice and L guards, and the refusals of section 13 on Steady's limits and budget (stand-in configs), with a
+  dry run whose budget is TBD giving MISSING labels;
+- the 15,000 USD runs, the run counts of section 11 and the 53,460 `runs.csv.gz` rows;
 - the HMC cross-check stopping on a changed number;
 - the minimum check spied on every run;
 - the book on every 9th run, the spied keys compared with the plan's;
@@ -695,7 +806,12 @@ outputs of section 13. Tests: `test_holdmix_run.py`'s list, adapted, plus:
 ### 15.4 `research/hold-mix-fees/nautilus_rerun.py` (`quant-researcher`)
 
 buy-the-dip-steady's `nautilus_rerun.py`, adapted. Tests:
-- the list of 12.1 written out from its words, with the counts by hand;
+- the list of 12.1 written out from its words, with the counts by hand (250,560);
+- the triage by the script, (a)-(c), on hand-built pairs at each boundary, and a gap failing it;
+- re-cuts left out of every swap measure and compared with the reference's pro-rata share;
+- section 9.3 with a MISSING input giving MISSING, never filled from run 0;
+- every app number's pool, statistic and tie order of 12.3, by hand on small tables;
+- the 480 CPU-minute guard at its boundary, and the refusals of 12.6 (d) on stand-in configs;
 - dry reruns with every pair in order and the fresh reference runs equal to run 0's records bit for bit;
 - the match rule at each boundary, and each documented difference;
 - the measures reading of 12.2 (#107);
@@ -714,9 +830,12 @@ plus:
 - **A kept coin shares the fill's fees pro rata in the engines.** In a live wallet its units do not move, and the
   difference is at most the fill's cost share, inside h.
 - **The 10 USD is fixed.** It is to be checked again whenever gas is measured again (owner, 2026-12-09).
-- **Wallets between 5,000 and 50,000 USD are not simulated.** The measured slippage peaks at 1,000 USD swaps, which
-  5,000 USD wallets reach at these bands.
-- The label measure (12.5) is the lab's reading of an open question.
+- **Wallets between 5,000 and 50,000 USD are simulated at 15,000 USD only,** the costliest point by section 1's
+  arithmetic (swaps near 1,000 USD, where the measured slippage peaks). Other sizes in the bracket are not simulated:
+  their swaps lie between those of the sizes simulated around them, and the bracket's default must pass at both 15,000
+  and 50,000 USD. Wallets under 500 USD are not simulated, and the label is for wallets of 500 USD or more.
+- **The label covers only the tested settings** (12.5); nothing untested is offered.
+- **The label measure (12.5)** was fixed by the lead knowing HMC run 0's falls (L2).
 
 ## 17. Choices this plan made, and the cost
 
@@ -724,7 +843,9 @@ plus:
 1. **A new study folder**, not amendments to HMC (see "Where this lives").
 2. **The minimum is per swap,** that is, per coin against USDC. A small swap is kept and the rest of the trade is sent,
    as for the dip tool. Not chosen: skipping the whole trade, or sending small swaps along with the trade. Either would
-   differ from a router that never sends a swap under 10 USD for any tool.
+   differ from a router that never sends a swap under 10 USD for any tool. In the router's words (`risk-officer`'s
+   review): it sends no band, reset or first-buy swap under 10 USD, except a forced one that keeps a Steady limit (edge
+   case 10), and a Steady limit fix is always sent whole, also inside the wait (12.7).
 3. **A band trade needs the coin that left its band to have a swap of at least 10 USD**, so the tool never trades the
    other coin alone (edge case 2).
 4. **A partial rebalance counts and restarts the wait.** A trigger with nothing big enough moves no clock.
@@ -732,46 +853,49 @@ plus:
 6. **No per-trade percentage cap** (9.4).
 7. **Each rule reads its numbers at its own wallet size and cost level** (9.1).
 8. **The app rule (9.3)** uses the offered bands, L from `config/`, the owner's 5,000 USD line, and **a fallback to
-   measured costs when doubled costs leave no band.** The alternative is no fallback: the owner decides whenever
-   doubled costs leave no band, which section 1 expects at 500 and 5,000 USD. The lead can put this as one yes/no
-   question with the estimate.
-9. **The label number** is the worst real fall with any offered settings (12.5).
+   measured costs when doubled costs leave no band** (fixed by the lead, L1; N_G over both cost levels).
+9. **The label number** is the worst real fall with any offered settings, at 1x and 2x, against the budget as read
+   (12.5; fixed by the lead, L2).
 10. **The NautilusTrader list** is every offered setting at every wallet size, both cost levels and both sources (so
-    the defaults are decided on NautilusTrader too), plus the full runs at 1x.
+    the defaults are decided on NautilusTrader too), windows and full runs.
 11. **Grid unchanged**, plus the M0 description.
 12. **One audit** for run 0 and the rerun together.
+13. **15,000 USD wallets** for the bracket above 5,000 USD (R1).
+14. **The Steady limits come before the minimum** (`check_targets`, edge case 10; R1).
+15. **Gaps stand only by the script's triage** (12.2; R1).
 
-**Owner decisions needed before the build: none.** The one that may arise after the run is section 9.3's "NO BAND MET
-THE CONDITIONS" for a bracket: whether to offer the tool there at all.
+**Owner decisions needed before the build: none.** Two may arise later: section 9.3's "NO BAND MET THE CONDITIONS" for
+a bracket (whether to offer the tool there at all), and a rerun projected above 480 CPU-minutes (L3).
 
 **Cost (rough).**
-- **Compute,** on this machine (no money): run 0 about 160 CPU-minutes (about 45 minutes on 4 workers); the rerun about
-  160 CPU-minutes (about 45 minutes); each full tier about 55 minutes, run 2-3 times; the real-data parity check and
-  the timings, minutes.
-- **Tokens, about 2.7 million in all (likely 2.3-3.2 million), most of it re-read from cache** (roughly 0.3 million
-  written):
+- **Compute,** on this machine (no money): run 0 about 170 CPU-minutes (about 45-50 minutes on 4 workers); the rerun
+  about 290-310 CPU-minutes (about 75-80 minutes), guarded at 480 (L3); each full tier about 55 minutes, run 2-3
+  times; the real-data parity check and the timings, minutes.
+- **Tokens, about 3.1 million in all (likely 2.7-3.6 million), most of it re-read from cache** (roughly 0.35 million
+  written). It was 2.7 million before the reviews; of the 3.1, about 0.55 million is this plan and its reviews (spent),
+  and about 2.55 million the build, both runs, the audit and the docs:
 
 | Step | Tokens |
 |---|---|
 | This plan | 0.2 million |
-| Its review | 0.15 million |
-| The keep order on both engines, with tests and the real-data check | 0.6 million |
-| The rule, `run.py`, `nautilus_rerun.py` and their tests (mostly adapted copies) | 0.9 million |
+| Its two reviews, and applying them | 0.35 million |
+| The keep order on both engines, with `seen_value`, re-cut flags, tests and the real-data check | 0.65 million |
+| The rule, `run.py`, `nautilus_rerun.py` and their tests (mostly adapted copies; per-(s, V, k) rules, the limits check, the triage) | 1.05 million |
 | The code review and fix check | 0.3 million |
 | The runs (one long wait each) | 0.05 million |
 | RESULTS.md and NAUTILUS.md | 0.15 million |
 | The audit | 0.2 million |
 | `risk-officer` and the docs | 0.15 million |
 
-This is above the lead's 2.5 million because of the engine work for kept coins and the size of the NautilusTrader list.
-It could be cut to about 2.4 million by rerunning only 1x on NautilusTrader (deciding the defaults on the reference
-engine, with a margin check, as the dip tool's N1 did). This plan does not do that, because the defaults are numbers
-customers see.
+This is above the lead's 2.5 million and the 2.7 million the owner approved (commit `906fd1c`), because of the engine
+work for kept coins, the size of the NautilusTrader list and the reviews' additions. The list cannot be cut to 1x: the
+defaults and the label read both cost levels on NautilusTrader (L1, L2).
 
 ## 18. Looks at the data
 
 | Date | Look | Bars read |
 |---|---|---|
 | 2026-12-13 | This plan | none |
+| 2026-12-13 | The reviews applied (R1, L1-L3) | none |
 
 Validate-window looks: 0.
