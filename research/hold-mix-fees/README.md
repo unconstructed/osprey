@@ -1,0 +1,4 @@
+# hold-mix-fees (PRE-REGISTERED, nothing run yet)
+
+The follow-up of [hold-mix-cap](../hold-mix-cap/README.md) that makes the "hold this mix" tool release-ready (owner, 2026-12-13, [record](../../reports/director/2026-12-13-owner-answer-hold-mix-real-costs.md)). It reruns hold-mix-cap's grid with the measured fees and a 10 USD minimum per swap (a smaller swap is not sent; Steady limit fixes always are), decides the defaults by wallet size again with hold-mix-cap's own rules and thresholds, and reruns on NautilusTrader every run behind a number the app shows (amendment N1). Train years 2017-2022 only (closes up to 2023-01-01 00:00 UTC); validate and test stay unread. Validate-window looks: 0.
+The pre-registration, written before any code or result, is [PLAN.md](PLAN.md). Real runs will be logged in `RUNLOG.jsonl` (run 0) and `nautilus/RUNLOG.jsonl` (the rerun), with results in `RESULTS.md` and `nautilus/NAUTILUS.md`.
