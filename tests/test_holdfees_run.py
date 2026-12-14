@@ -1,0 +1,714 @@
+"""The hold-mix-fees study script (``research/hold-mix-fees/run.py``) against PLAN.md sections 3, 7, 11, 13 and 14
+and the 15.3 list: the pins and counts, the start guards (stop rule 11 on stand-in configs), the start record before
+any bar, every run logged and checked (the minimum check on every run, the book on every 9th), the consistency stops
+(the M0 identity, the limit-only parity, the 4.5 path check, the HMC cross-check), and every reported number
+recomputed from ``runs.parquet`` by code written here. SYNTHETIC data only: every run is a ``--synthetic`` dry run in
+``tmp_path``; the real catalog loader fails the test if reached; real-data guards run on stand-ins for every folder
+and config a real run reads (TESTING.md #48, #55, #59)."""
+
+from __future__ import annotations
+
+import gzip
+import importlib.util
+import io
+import json
+import math
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from test_portfolio import set_steady_budget, steady_lines
+
+from lab.config import CONFIG_DIR
+from lab.data import catalog
+from lab.runner import holdmin as M
+from lab.runner import holdmix as H
+
+STUDY_DIR = Path(__file__).resolve().parents[1] / "research" / "hold-mix-fees"
+NAME = "hold_mix_fees_run"
+if NAME not in sys.modules:
+    _spec = importlib.util.spec_from_file_location(NAME, STUDY_DIR / "run.py")
+    _mod = importlib.util.module_from_spec(_spec)
+    sys.modules[NAME] = _mod
+    _spec.loader.exec_module(_mod)
+R = sys.modules[NAME]
+SEED = 7
+CLEAN = {"commit": "abc", "dirty": False, "changes": []}
+TINY_TIMING = {"reps": 1, "cases": [], "cpu_minutes": 1.0, "wall_minutes_on_4_workers": 0.25, "limit_cpu_minutes": 300.0}
+TINY = R.Grid(
+    mixes=((0.5, 0.5),),
+    bands=(0.30,),
+    caps=(None, 2),
+    books=(500.0, 5000.0),
+    costs=H.COST_LABELS,
+    windows={"KRAKEN": (0,), "BINANCE": (59,)},
+    name="tiny",
+)
+DECIDE = R.Grid(
+    mixes=((0.5, 0.5),),
+    bands=H.BANDS,
+    caps=H.CAPS,
+    books=H.BOOKS,
+    costs=H.COST_LABELS,
+    windows={"KRAKEN": (0, 30), "BINANCE": (8, 40)},
+    name="decide",
+)
+
+
+def _refuse_real_bars(*args, **kwargs):
+    raise AssertionError("a test reached the real catalog loader")
+
+
+@pytest.fixture(autouse=True)
+def no_real_bars(monkeypatch):
+    monkeypatch.setattr(catalog, "load_bars", _refuse_real_bars)
+    monkeypatch.setattr(R, "measure_throughput", lambda *a, **k: dict(TINY_TIMING))
+
+
+@pytest.fixture
+def tiny(monkeypatch):
+    monkeypatch.setattr(R, "FAST", TINY)
+
+
+def dry(out: Path, *extra: str, workers: int = 1) -> list[str]:
+    return ["--synthetic", str(SEED), "--fast", "--out-dir", str(out), "--workers", str(workers), *extra]
+
+
+def copy_config(dst: Path) -> Path:
+    dst.mkdir(parents=True)
+    for name in ("costs.yaml", "splits.yaml", "risk_levels.yaml"):
+        shutil.copy(CONFIG_DIR / name, dst / name)
+    return dst
+
+
+def set_steady_key(cfg: Path, key: str, value: str) -> None:
+    """Write ``<key>: <value>`` into the steady entry of ``cfg/risk_levels.yaml`` (replacing the key's line, or
+    adding it), whatever the copy held (#55)."""
+    path = cfg / "risk_levels.yaml"
+    lines = path.read_text().splitlines(keepends=True)
+    span = steady_lines(lines)
+    hits = [i for i in span if lines[i].lstrip().startswith(f"{key}:")]
+    new = f"  {key}: {value}\n"
+    if hits:
+        lines[hits[0]] = new
+    else:
+        lines.insert(span.stop, new)
+    path.write_text("".join(lines))
+
+
+def as_section_13(cfg: Path) -> Path:
+    """A stand-in config whose steady entry reads as section 13 needs, set by key."""
+    set_steady_budget(cfg, "35")
+    set_steady_key(cfg, "min_cash_pct", "20")
+    set_steady_key(cfg, "max_coin_pct", "60")
+    set_steady_key(cfg, "hold_mix_max_rebalances_per_30d", "2")
+    set_steady_key(cfg, "hold_mix_rebalances_per_30d_choices", "[1, 2, 4, 8, none]")
+    return cfg
+
+
+def real_folders(monkeypatch, tmp_path: Path):
+    """Stand-ins for results/hold-mix-fees, data/catalog, config/ and this study's folder (#48)."""
+    out, cat, here = tmp_path / "results" / "hold-mix-fees", tmp_path / "data" / "catalog", tmp_path / "here"
+    cfg = as_section_13(copy_config(tmp_path / "config"))
+    here.mkdir()
+    (here / "PLAN.md").write_text("**Amendments.**\n")
+    monkeypatch.setattr(R, "DEFAULT_OUT", out)
+    monkeypatch.setattr(R, "DEFAULT_CATALOG", cat)
+    monkeypatch.setattr(R, "HERE", here)
+    monkeypatch.setattr(R, "PLAN", here / "PLAN.md")
+    monkeypatch.setattr(R, "CONFIG_DIR", cfg)
+    monkeypatch.setattr(R, "git_state", lambda repo=R.REPO: dict(CLEAN))
+    hmc = tmp_path / "hmc_runs.csv"
+    hmc.write_text("label\n")
+    monkeypatch.setattr(R, "HMC_CSV", hmc)
+    return out, cat, cfg
+
+
+def write_snapshot(cat: Path, bars_hash: str = R.BARS_SHA256, snapshot_id: str = R.SNAPSHOT_ID) -> None:
+    cat.mkdir(parents=True, exist_ok=True)
+    (cat / catalog.SNAPSHOT_FILE).write_text(json.dumps({"snapshot_id": snapshot_id, "bars_content_sha256": bars_hash}))
+
+
+def real_args(out: Path, cat: Path, cfg: Path) -> list[str]:
+    return ["--out-dir", str(out), "--catalog-dir", str(cat), "--config-dir", str(cfg), "--workers", "1"]
+
+
+def read_csv_gz(path: Path) -> pd.DataFrame:
+    return pd.read_csv(io.BytesIO(gzip.decompress(path.read_bytes())), dtype={"cap": str})
+
+
+# ------------------------------------------------------------------------------------ pins and counts
+
+
+def test_the_plan_s_counts():
+    t = R.expected_counts(R.PLAN_GRID)["total"]
+    assert {k: t[k] for k in ("grid_rolling", "grid_full", "limit_only", "other", "m0", "x_rolling", "x_full", "x_limit_only")} == {
+        "grid_rolling": 762_048,
+        "grid_full": 27_216,
+        "limit_only": 18_468,
+        "other": 108_864,
+        "m0": 136_080,
+        "x_rolling": 60_480,
+        "x_full": 2_160,
+        "x_limit_only": 6_156,
+    }
+    assert t["runs"] == 1_121_472 and (t["m0_identity"], t["limit_parity"], t["checks"]) == (68_040, 3_078, 71_118)
+    assert t["csv"] == 13_608 + 27_216 + 3_888 + 1_944 + 2_268 + 1_080 + 2_160 + 1_296 == 53_460
+    assert t["runs_365"] + t["runs_full"] == t["runs"] and t["checks_365"] + t["checks_full"] == t["checks"]
+    assert R.PLAN_GRID.decidable and not R.FAST.decidable
+
+
+def test_the_pins_and_the_hashed_files(tmp_path):
+    assert (R.SNAPSHOT_ID, R.BARS_SHA256[:12], R.CPU_MINUTES_MAX) == ("6914f1d7a5c206c8", "c67450287f71", 300.0)
+    assert R.ROWS == {"KRAKEN": 2190, "BINANCE": 1963} and R.MIN == 10.0 and R.BOOK_EVERY == 9
+    assert R.STEADY_EXPECTED == {"min_cash": 0.20, "max_coin": 0.60, "budget": 0.35, "limit": 2, "choices": [1, 2, 4, 8, "none"]}
+    listed = {
+        "research/hold-mix-fees/PLAN.md",
+        "research/hold-mix-fees/run.py",
+        "lab/runner/holdmin.py",
+        "lab/runner/keep.py",
+        "lab/runner/holdmix.py",
+        "lab/runner/dollars.py",
+        "lab/runner/portfolio.py",
+        "lab/runner/reference.py",
+        "lab/runner/interface.py",
+        "lab/runner/steady.py",
+        "lab/data/panel.py",
+        "lab/data/catalog.py",
+        "lab/data/external.py",
+        "lab/config.py",
+        "config/costs.yaml",
+        "config/splits.yaml",
+        "config/risk_levels.yaml",
+        "pyproject.toml",
+        "uv.lock",
+    }
+    paths = set(R.frozen_paths())
+    assert listed <= paths and all(p.startswith("lab/validation/") for p in paths - listed)
+    assert not any("nautilus" in p or p == "lab/costs/fees.py" for p in paths)
+    cfg = copy_config(tmp_path / "cfg")
+    base = R.config_hash(R.file_hashes(cfg))
+    (cfg / "costs.yaml").write_text((cfg / "costs.yaml").read_text() + "\n# x\n")
+    assert R.config_hash(R.file_hashes(cfg)) != base
+    assert R.pinned_values()["readings"] == M.READINGS_PINNED
+
+
+def test_the_snapshot_pins(tmp_path):
+    assert R.read_snapshot(tmp_path / "nowhere", synthetic=True)["snapshot_id"] == "synthetic"
+    with pytest.raises(R.Refusal, match="cannot read"):
+        R.read_snapshot(tmp_path / "nowhere", synthetic=False)
+    write_snapshot(tmp_path, bars_hash="0" * 64)
+    with pytest.raises(R.Refusal, match="bars hash"):
+        R.read_snapshot(tmp_path, synthetic=False)
+    write_snapshot(tmp_path, snapshot_id="1746a21b75683e76")
+    with pytest.raises(R.Refusal, match="is not 6914f1d7a5c206c8"):
+        R.read_snapshot(tmp_path, synthetic=False)
+    write_snapshot(tmp_path)
+    assert R.read_snapshot(tmp_path, synthetic=False)["snapshot_id"] == R.SNAPSHOT_ID
+
+
+@pytest.mark.parametrize(
+    "key, value, field",
+    [
+        ("min_cash_pct", "25", "min_cash"),
+        ("max_coin_pct", "55", "max_coin"),
+        ("max_drawdown_budget_pct", "TBD", "budget"),
+        ("max_drawdown_budget_pct", "30", "budget"),
+        ("hold_mix_max_rebalances_per_30d", "4", "limit"),
+        ("hold_mix_max_rebalances_per_30d", "'2'", "limit"),
+        ("hold_mix_max_rebalances_per_30d", "true", "limit"),
+        ("hold_mix_rebalances_per_30d_choices", "[1, 2, 4, 8]", "choices"),
+        ("hold_mix_rebalances_per_30d_choices", "[1, 2, 4, 8, 16]", "choices"),
+        ("hold_mix_rebalances_per_30d_choices", "[1, 2.0, 4, 8, none]", "choices"),
+    ],
+)
+def test_stop_rule_11_on_stand_in_configs(tmp_path, key, value, field):
+    cfg = as_section_13(copy_config(tmp_path / "cfg"))
+    good = R.steady_settings(cfg, synthetic=False)
+    assert good["as_section_13"] and good["app_limit"] == 2 and good["budget"] == 0.35
+    if key == "max_drawdown_budget_pct":
+        set_steady_budget(cfg, value)
+    else:
+        set_steady_key(cfg, key, value)
+    with pytest.raises(R.Refusal, match=f"stop rule 11: the steady entry reads {{'{field}'"):
+        R.steady_settings(cfg, synthetic=False)
+    rec = R.steady_settings(cfg, synthetic=True)  # a dry run records it
+    assert not rec["as_section_13"] and field in rec["differs"]
+    if field == "limit" and value != "4":
+        assert rec["app_limit"] is None
+    if value == "TBD":
+        assert rec["budget"] is None
+
+
+def test_a_steady_entry_without_its_limits_never_runs(tmp_path):
+    cfg = copy_config(tmp_path / "cfg")
+    set_steady_key(cfg, "min_cash_pct", "TBD")
+    with pytest.raises(R.Refusal, match="must set both"):
+        R.steady_settings(cfg, synthetic=True)
+
+
+# --------------------------------------------------------------------------------------------- the guards
+
+
+def test_the_start_guards_refuse_and_write_nothing(tmp_path, monkeypatch, tiny):
+    assert R.main(["--fast", "--out-dir", str(tmp_path / "x")]) == 2
+    assert R.main(dry(tmp_path / "x", "--amendment", "0")) == 2
+    assert R.main(dry(tmp_path / "x", "--workers", "0")[:-2] + ["--workers", "0"]) == 2
+    assert R.main(dry(R.DEFAULT_OUT)) == 2
+    assert R.main(dry(STUDY_DIR / "scratch")) == 2
+    assert R.main(["--time", "--fast", "--out-dir", str(tmp_path / "t")]) == 2
+    assert not (tmp_path / "x").exists() and not (STUDY_DIR / "scratch").exists()
+    out, cat, cfg = real_folders(monkeypatch, tmp_path)
+    assert R.main(["--out-dir", str(tmp_path / "other"), "--catalog-dir", str(cat), "--workers", "1"]) == 2
+    monkeypatch.setattr(R, "git_state", lambda repo=R.REPO: {"commit": "abc", "dirty": True, "changes": ["?? x"]})
+    write_snapshot(cat)
+    assert R.main(real_args(out, cat, cfg)) == 2
+    assert not out.exists()
+
+
+def test_a_real_start_reads_the_pins_stop_rule_11_and_the_projection(tmp_path, monkeypatch, capsys):
+    out, cat, cfg = real_folders(monkeypatch, tmp_path)
+    write_snapshot(cat, bars_hash="0" * 64)
+    assert R.main(real_args(out, cat, cfg)) == 2 and "bars hash" in capsys.readouterr().err
+    write_snapshot(cat)
+    set_steady_key(cfg, "hold_mix_max_rebalances_per_30d", "4")
+    assert R.main(real_args(out, cat, cfg)) == 2 and "stop rule 11" in capsys.readouterr().err
+    set_steady_key(cfg, "hold_mix_max_rebalances_per_30d", "2")
+    monkeypatch.setattr(R, "measure_throughput", lambda *a, **k: {**TINY_TIMING, "cpu_minutes": 300.0001})
+    assert R.main(real_args(out, cat, cfg)) == 2 and "stop rule 9" in capsys.readouterr().err
+    monkeypatch.setattr(R, "HMC_CSV", tmp_path / "missing.csv")
+    assert R.main(real_args(out, cat, cfg)) == 2 and "runs.csv" in capsys.readouterr().err
+    assert not out.exists()
+    monkeypatch.setattr(R, "HMC_CSV", tmp_path / "hmc_runs.csv")
+    monkeypatch.setattr(R, "measure_throughput", lambda *a, **k: {**TINY_TIMING, "cpu_minutes": 300.0})
+    monkeypatch.setattr(R, "load_study_panel", lambda *a, **k: (_ for _ in ()).throw(R.Stop("5", "stand-in: no bars")))
+    assert R.main(real_args(out, cat, cfg)) == 3  # exactly 300 starts: the start record, then the (stand-in) data stop
+    start = json.loads((out / "run0" / "start.json").read_text())
+    assert start["steady"]["as_section_13"] and start["minimum_usd"] == 10.0 and start["readings"] == json.loads(json.dumps(M.READINGS_PINNED))
+    assert start["hmc_runs_csv_sha256"] == R.sha256_file(tmp_path / "hmc_runs.csv")
+    assert start["snapshot"]["snapshot_id"] == R.SNAPSHOT_ID
+
+
+def test_time_writes_its_projection_to_a_scratch_folder(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(catalog, "load_bars", _refuse_real_bars)
+    monkeypatch.setattr(R, "A0_REPS", 1)
+    assert R.main(["--time", "--out-dir", str(tmp_path / "t")]) == 0
+    t = json.loads((tmp_path / "t" / "timing.json").read_text())["timing"]
+    assert t["cpu_minutes"] > 0 and len(t["cases"]) == 12 and t["limit_cpu_minutes"] == 300.0
+    n = R.expected_counts(R.PLAN_GRID)["total"]
+    per = t["seconds_per_run"]
+    assert t["cpu_minutes"] == pytest.approx(((n["runs_365"] + n["checks_365"]) * per["365"] + (n["runs_full"] + n["checks_full"]) * per["2190"]) / 60)
+
+
+# ------------------------------------------------------------------------------------------ a tiny dry run
+
+
+@pytest.fixture(scope="module")
+def tiny_run(tmp_path_factory):
+    out = tmp_path_factory.mktemp("tiny")
+    mp = pytest.MonkeyPatch()
+    mp.setattr(catalog, "load_bars", _refuse_real_bars)
+    mp.setattr(R, "measure_throughput", lambda *a, **k: dict(TINY_TIMING))
+    mp.setattr(R, "FAST", TINY)
+    calls = {"check_min": 0, "check_keep": 0, "check_book": []}
+    real_min, real_keep, real_book = R.M.check_min, R.K.check_keep, R.K.check_book
+
+    def check_min(res, params, m=None):
+        calls["check_min"] += 1
+        return real_min(res, params, m)
+
+    def check_keep(res):
+        calls["check_keep"] += 1
+        return real_keep(res)
+
+    def check_book(res, piece, costs, tol=1e-12):
+        calls["check_book"].append((len(piece), costs.capital_usd, costs.gas_usd_per_trade))
+        return real_book(res, piece, costs, tol)
+
+    mp.setattr(R.M, "check_min", check_min)
+    mp.setattr(R.K, "check_keep", check_keep)
+    mp.setattr(R.K, "check_book", check_book)
+    code = R.main(dry(out))
+    mp.undo()
+    return code, out, calls
+
+
+def test_the_tiny_dry_run_logs_every_run_and_counts_them(tiny_run):
+    code, out, calls = tiny_run
+    assert code == 0
+    run = out / "run0"
+    runs = pd.read_parquet(run / "runs.parquet")
+    exp = R.expected_counts(TINY)["total"]
+    summary = json.loads((run / "summary.json").read_text())
+    assert summary["status"] == "complete" and summary["counts"]["runs"] == exp["runs"] == len(runs)
+    assert len(pd.read_parquet(run / "checks.parquet")) == exp["checks"]
+    assert (runs["V"] == 15000.0).sum() == exp["x_rolling"] + exp["x_full"] + exp["x_limit_only"] > 0
+    assert set(runs.loc[runs["comparator"] == "m0", "m"]) == {0.0} and set(runs.loc[runs["comparator"] != "m0", "m"]) == {10.0}
+    start = json.loads((run / "start.json").read_text())
+    assert start["minimum_usd"] == 10.0 and start["steady"]["limit"] is not None and "panels" in start
+    raw = (out / "tracked" / "runs.csv.gz").read_bytes()
+    assert raw[4:8] == b"\0\0\0\0" and raw[8] == 2  # mtime 0, level 9
+    csv = read_csv_gz(out / "tracked" / "runs.csv.gz")
+    assert len(csv) == exp["csv"] and not any(c.startswith(R.FORBIDDEN_CSV) for c in csv.columns)
+    log = [json.loads(x) for x in (out / "tracked" / "RUNLOG.jsonl").read_text().splitlines()]
+    assert log[0]["run"] == 0 and log[-1]["event"] == "complete"
+    decision = json.loads((out / "tracked" / "decision.json").read_text())
+    assert decision["decidable"] is False and decision["hmc_cross_check"]["status"] == "not run"
+
+
+def test_the_minimum_check_runs_on_every_run_and_the_book_on_every_9th_run_of_each_block(tiny_run):
+    _, out, calls = tiny_run
+    runs = pd.read_parquet(out / "run0" / "runs.parquet")
+    assert calls["check_min"] == calls["check_keep"] == len(runs)
+    # the plan's order of a block's runs (INTERPRETATIONS["book"]), written out here for the tiny grid
+    expected = []
+    for source, k in (("KRAKEN", 0), ("KRAKEN", -1), ("BINANCE", 59), ("BINANCE", -1)):
+        scope = "full" if k == -1 else "rolling"
+        order = []
+        for cap in ("none", "2"):
+            for reset in ((None, 365) if scope == "full" else (None,)):
+                for cost in ("1x", "2x"):
+                    for book in (500.0, 5000.0):
+                        order.append(("grid", "lab", cap, reset, book, cost))
+                for cost in ("1x", "2x"):
+                    order.append(("grid", "lab", cap, reset, 15000.0, cost))
+            if scope == "rolling" and source == "KRAKEN":
+                order += [("m0", "lab", cap, None, 500.0, "1x"), ("m0", "lab", cap, None, 5000.0, "1x")]
+            if scope == "rolling" and cap != "none":
+                order.append(("grid", "other", cap, None, 5000.0, "1x"))
+        order += [("limit-only", "lab", "none", None, b, c) for c in ("1x", "2x") for b in (500.0, 5000.0)]
+        order += [("limit-only", "lab", "none", None, 15000.0, c) for c in ("1x", "2x")]
+        for i, (comp, reading, cap, reset, book, cost) in enumerate(order):
+            if i % 9 == 0:
+                expected.append((source, scope, comp, reading, cap, reset, book, cost))
+    got = runs[runs["book_checked"]]
+    keys = sorted(
+        (r.source, r.scope, r.comparator, r.reading, r.cap, None if math.isnan(r.R) else int(r.R), r.V, r.cost)
+        for r in got.itertuples()
+    )
+    assert keys == sorted(expected, key=lambda x: tuple(map(str, x))) or sorted(map(str, keys)) == sorted(map(str, expected))
+    assert len(calls["check_book"]) == len(got) == len(expected)
+    for (source, scope, *_, book, cost), call in zip(sorted(expected, key=str), sorted(calls["check_book"], key=str), strict=False):
+        assert call[1] in (500.0, 5000.0, 15000.0)
+
+
+def test_workers_1_and_2_give_the_same_tables(tmp_path, tiny, tiny_run):
+    _, out, _ = tiny_run
+    assert R.main(dry(tmp_path / "w2", workers=2)) == 0
+    for name in ("runs.csv.gz", "decision.json", "falls.csv"):
+        assert (tmp_path / "w2" / "tracked" / name).read_bytes() == (out / "tracked" / name).read_bytes()
+
+
+# --------------------------------------------------------------------------------------- the stops
+
+
+def _stopped(out: Path, rule: str, capsys, text: str) -> None:
+    summary = json.loads((out / "run0" / "summary.json").read_text())
+    assert summary["stop"]["rule"] == rule and text in summary["stop"]["message"], summary["stop"]
+    assert not (out / "tracked" / "decision.json").exists()
+    capsys.readouterr()
+
+
+def test_the_m0_identity_stops_the_run(tmp_path, monkeypatch, tiny, capsys):
+    real = H.hold_mix
+
+    def off(params, bars, costs=None):
+        res = real(params, bars, costs)
+        res["ret"] = res["ret"] + 1e-15
+        return res
+
+    monkeypatch.setattr(R.H, "hold_mix", off)
+    assert R.main(dry(tmp_path / "o")) == 3
+    _stopped(tmp_path / "o", "8", capsys, "M0 is not holdmix.hold_mix bit for bit")
+
+
+def test_the_limit_only_parity_stops_the_run(tmp_path, monkeypatch, tiny, capsys):
+    real = R.pf.rebalance
+    monkeypatch.setattr(R.pf, "rebalance", lambda p, bars, costs: real({**p, "band": 0.0}, bars, costs))
+    assert R.main(dry(tmp_path / "o")) == 3
+    _stopped(tmp_path / "o", "8", capsys, "limit-only is not portfolio.rebalance")
+
+
+def test_the_4_5_path_check_stops_the_run(tmp_path, monkeypatch, tiny, capsys):
+    count = iter(range(10**9))
+    monkeypatch.setattr(R.M, "path_hash", lambda res: str(next(count)))
+    assert R.main(dry(tmp_path / "o")) == 3
+    _stopped(tmp_path / "o", "8", capsys, "the minimum never acted")
+
+
+def test_a_minimum_check_failure_stops_the_run(tmp_path, monkeypatch, tiny, capsys):
+    monkeypatch.setattr(R.M, "check_min", lambda *a, **k: (_ for _ in ()).throw(H.ConsistencyError("minimum check: x")))
+    assert R.main(dry(tmp_path / "o")) == 3
+    _stopped(tmp_path / "o", "8", capsys, "minimum check: x")
+
+
+def test_a_failed_run_is_logged_and_the_grid_goes_on(tmp_path, monkeypatch, tiny):
+    real = M.hold_mix_min
+
+    def flaky(params, bars, costs=None, min_swap_usd=10.0):
+        if costs.capital_usd == 500.0 and costs.gas_usd_per_trade > 0.2 and params["band"] == 0.3 and len(bars) < 400:
+            raise ValueError("planted failure")
+        return real(params, bars, costs, min_swap_usd)
+
+    monkeypatch.setattr(R.M, "hold_mix_min", flaky)
+    assert R.main(dry(tmp_path / "o")) == 0
+    failures = pd.read_parquet(tmp_path / "o" / "run0" / "failures.parquet")
+    runs = pd.read_parquet(tmp_path / "o" / "run0" / "runs.parquet")
+    assert len(failures) == (runs["status"] == "failed").sum() > 0
+    assert all("planted failure" in t for t in failures["traceback"])
+    assert json.loads((tmp_path / "o" / "run0" / "summary.json").read_text())["failed_runs"] == len(failures)
+
+
+def test_stop_rule_3_and_the_data_stops(tmp_path, monkeypatch, tiny, capsys):
+    real = R.synthetic_bar_loader
+
+    def late(seed):
+        inner = real(seed)
+
+        def loader(instrument, interval, start=None, end=None, catalog_dir=None):
+            bars = inner(instrument, interval, start=start, end=end, catalog_dir=catalog_dir)
+            extra = bars.iloc[[-1]].copy()
+            extra.index = extra.index + pd.Timedelta(days=1)
+            return pd.concat([bars, extra])
+
+        return loader
+
+    monkeypatch.setattr(R, "synthetic_bar_loader", late)
+    assert R.main(dry(tmp_path / "a")) == 3
+    _stopped(tmp_path / "a", "3", capsys, "")
+    monkeypatch.setattr(R, "ROWS", {"KRAKEN": 2189, "BINANCE": 1963})
+    monkeypatch.setattr(R, "synthetic_bar_loader", real)
+    assert R.main(dry(tmp_path / "b")) == 3
+    _stopped(tmp_path / "b", "5", capsys, "rows")
+
+
+# ------------------------------------------------------------------------------------ the HMC cross-check
+
+
+def _hmc_stand_in(runs: pd.DataFrame, path: Path, change=None) -> Path:
+    """HMC's runs.csv rows for M0's configurations, aggregated here with numpy (median, linear 90th percentile,
+    max; NaN left out), as runs.csv writes them."""
+    m0 = runs[(runs["comparator"] == "m0") & (runs["V"] == 5000.0) & (runs["cost"] == "1x")]
+    rows = []
+    for (s, f, b, cap), g in m0.groupby(["s", "f", "b", "cap"]):
+        row = {"source": "KRAKEN", "scope": "rolling", "comparator": "grid", "reading": "lab", "s": s, "f": f, "b": b, "cap": cap, "R": ""}
+        for m in R.HMC_CHECK_METRICS:
+            x = g[m].to_numpy(dtype=float)
+            x = x[~np.isnan(x)]
+            vals = (np.median(x), np.percentile(x, 90), x.max()) if len(x) else (math.nan,) * 3
+            for col, v in zip((m, f"{m}_tail", f"{m}_worst"), vals, strict=True):
+                row[col] = "" if math.isnan(v) else format(v, ".6g")
+        rows.append(row)
+    frame = pd.DataFrame(rows)
+    if change is not None:
+        frame.loc[0, change] = "123456"
+    frame.to_csv(path, index=False)
+    return path
+
+
+def test_the_hmc_cross_check_passes_on_equal_numbers_and_stops_on_a_changed_one(tmp_path, tiny_run, monkeypatch, tiny, capsys):
+    _, out, _ = tiny_run
+    runs = pd.read_parquet(out / "run0" / "runs.parquet")
+    good = _hmc_stand_in(runs, tmp_path / "good.csv")
+    got = R.hmc_cross_check(runs, good)
+    assert got["status"] == "equal" and got["configurations"] == 2
+    for col in ("out_days_per_year", "dist_mean_tail", "rebalances_per_30d_worst"):
+        with pytest.raises(R.Stop, match="the cross-check with hold-mix-cap"):
+            R.hmc_cross_check(runs, _hmc_stand_in(runs, tmp_path / f"{col}.csv", change=col))
+    extra = pd.read_csv(good, dtype=str, keep_default_na=False)
+    pd.concat([extra, extra.assign(b="0.05")]).to_csv(tmp_path / "extra.csv", index=False)
+    with pytest.raises(R.Stop, match="not the same ones"):
+        R.hmc_cross_check(runs, tmp_path / "extra.csv")
+    failed = runs.copy()
+    failed.loc[failed.index[failed["comparator"] == "m0"][0], "status"] = "failed"
+    assert R.hmc_cross_check(failed, good)["status"] == H.MISSING
+    with pytest.raises(R.Stop, match="no M0 run"):
+        R.hmc_cross_check(runs[runs["comparator"] != "m0"], good)
+    monkeypatch.setattr(R, "SYNTHETIC_HMC_CSV", _hmc_stand_in(runs, tmp_path / "bad.csv", change="dist_mean"))
+    assert R.main(dry(tmp_path / "o")) == 3
+    _stopped(tmp_path / "o", "8", capsys, "the cross-check with hold-mix-cap")
+    monkeypatch.setattr(R, "SYNTHETIC_HMC_CSV", good)
+    assert R.main(dry(tmp_path / "p")) == 0
+    d = json.loads((tmp_path / "p" / "tracked" / "decision.json").read_text())
+    assert d["hmc_cross_check"]["status"] == "equal"
+
+
+# ----------------------------------------------------------------- a decidable dry run, recomputed here
+
+
+@pytest.fixture(scope="module")
+def decided(tmp_path_factory):
+    out = tmp_path_factory.mktemp("decide")
+    mp = pytest.MonkeyPatch()
+    mp.setattr(catalog, "load_bars", _refuse_real_bars)
+    mp.setattr(R, "measure_throughput", lambda *a, **k: dict(TINY_TIMING))
+    mp.setattr(R, "FAST", DECIDE)
+    code = R.main(dry(out, workers=2))
+    mp.undo()
+    assert code == 0
+    runs = pd.read_parquet(out / "run0" / "runs.parquet")
+    decision = json.loads((out / "tracked" / "decision.json").read_text())
+    return out, runs, decision
+
+
+def _n_star(rows: pd.DataFrame, b: float, caps=H.FINITE_CAPS) -> str:
+    """Rule B written here: extra_out = out_days(cap) - out_days(none) over the pairs; a cap passes at median <= 7
+    and linear 90th percentile <= 30; the tightest passing cap with every looser one passing."""
+    at = rows[rows["b"] == b]
+    if (at["status"] != "ok").any():
+        return H.MISSING
+    none = at[at["cap"] == "none"].set_index(["s", "f", "window"])["out_days_per_year"]
+    best = None
+    for cap in sorted(caps, key=lambda c: -float(c)):  # loosest first
+        x = (at[at["cap"] == cap].set_index(["s", "f", "window"])["out_days_per_year"] - none).to_numpy()
+        if not (np.median(x) <= 7.0 and np.percentile(x, 90) <= 30.0):
+            break
+        best = cap
+    return H.MORE_THAN_8 if best is None else best
+
+
+def _pool(runs, source, book, cost, comparator="grid"):
+    return runs[
+        (runs["source"] == source)
+        & (runs["scope"] == "rolling")
+        & (runs["comparator"] == comparator)
+        & (runs["reading"] == "lab")
+        & runs["R"].isna()
+        & (runs["V"] == book)
+        & (runs["cost"] == cost)
+    ]
+
+
+def test_the_decided_dry_run_s_counts_and_runs_csv(decided):
+    out, runs, decision = decided
+    exp = R.expected_counts(DECIDE)["total"]
+    assert decision["counts"]["got"]["runs"] == exp["runs"] == len(runs) and decision["decidable"]
+    csv = read_csv_gz(out / "tracked" / "runs.csv.gz")
+    assert len(csv) == exp["csv"]
+    grid = runs[(runs["comparator"] == "grid") & (runs["scope"] == "rolling") & (runs["reading"] == "lab")]
+    for (source, b, cap, book, cost), g in list(grid.groupby(["source", "b", "cap", "V", "cost"]))[::7]:
+        row = csv[(csv["source"] == source) & (csv["scope"] == "rolling") & (csv["comparator"] == "grid") & (csv["reading"] == "lab") & (csv["b"] == b) & (csv["cap"] == cap) & (csv["V"] == book) & (csv["cost"] == cost)]
+        assert len(row) == 1
+        for m in ("out_days_per_year", "fees_pct_per_year", "kept_swaps"):
+            x = g[m].to_numpy(dtype=float)
+            x = x[~np.isnan(x)]
+            assert float(row[m].iloc[0]) == pytest.approx(float(format(np.median(x), ".6g")), rel=1e-12)
+            assert float(row[f"{m}_worst"].iloc[0]) == pytest.approx(float(format(x.max(), ".6g")), rel=1e-12)
+
+
+def test_rules_b_and_a_per_setting_are_recomputed(decided):
+    _, runs, decision = decided
+    for source in H.SOURCES:
+        for book in H.BOOKS:
+            for cost in H.COST_LABELS:
+                rows = _pool(runs, source, book, cost)
+                got = decision["sources"][source]["settings"][f"{book:g}/{cost}"]
+                stars = {b: _n_star(rows, b) for b in H.BANDS}
+                assert {float(b): v for b, v in got["N_star"].items()} == stars
+                acceptable = {}
+                for b in H.BANDS:
+                    n = stars[b]
+                    if n not in H.FINITE_CAPS:
+                        acceptable[b] = False
+                        continue
+                    at = rows[(rows["b"] == b) & (rows["cap"] == n)]
+                    acceptable[b] = bool(np.median(at["rebalances_per_30d"]) <= 1.0 and np.median(at["fees_pct_per_year"]) <= 0.25)
+                b_star = H.NO_BAND
+                for b in sorted(H.BANDS, reverse=True):
+                    if not acceptable[b]:
+                        break
+                    b_star = b
+                assert got["rule_A"]["b_star"] == (b_star if b_star == H.NO_BAND else b_star)
+    rob = decision["robust"]
+    for b in H.BANDS:
+        mine = [decision["sources"][s]["settings"][f"5000/{c}"]["N_star"][str(b)] for s in H.SOURCES for c in H.COST_LABELS]
+        assert rob["N_star"][str(b)] == max(mine, key=H._cap_rank) or H.MISSING in mine
+
+
+def _n_app(rows, b):
+    star = _n_star(rows, b, caps=M.APP_CAPS)
+    return star
+
+
+def test_the_app_rule_and_the_risk_labels_are_recomputed(decided):
+    _, runs, decision = decided
+    app = decision["app_rule"]
+    assert app["status"] == "ok" and app["limit"] == 2
+    lab = runs[runs["comparator"] != "m0"]
+    for name, books in M.BRACKETS.items():
+        n_g = {}
+        for b in M.OFFERED_BANDS:
+            ns = [_n_app(_pool(lab, s, book, c), b) for s in H.SOURCES for book in books for c in H.COST_LABELS]
+            n_g[b] = max(ns, key=lambda n: 4 if n == H.MORE_THAN_8 else M.APP_CAPS.index(n))
+        got = app["brackets"][name]
+        assert {float(b): v for b, v in got["N_G"].items()} == n_g
+
+        def acceptable(b, costs):
+            n = n_g[b]
+            if n not in M.APP_CAPS or int(n) > 2:
+                return None
+            ok = []
+            for s in H.SOURCES:
+                for book in books:
+                    for c in costs:
+                        at = _pool(lab, s, book, c)
+                        at = at[(at["b"] == b) & (at["cap"] == n)]
+                        ok.append(np.median(at["rebalances_per_30d"]) <= 1.0 and np.median(at["fees_pct_per_year"]) <= 0.25)
+            return all(ok)
+
+        def chain(costs):
+            best = H.NO_BAND
+            for b in (0.5, 0.3):
+                a = acceptable(b, costs)
+                if a is None:
+                    continue
+                if not a:
+                    break
+                best = b
+            return best
+
+        band, label = chain(H.COST_LABELS), M.ROBUST_LABEL
+        if band == H.NO_BAND:
+            band, label = chain(("1x",)), M.FALLBACK_LABEL
+        want = {"band": H.NO_BAND, "cap": None, "label": H.NO_BAND_FLAG} if band == H.NO_BAND else {"band": band, "cap": n_g[band], "label": label}
+        assert got["default"] == want
+    budget = decision["steady"]["budget"]
+    for entry in decision["risk_labels"]:
+        pool = lab[(lab["s"] == entry["s"]) & (lab["f"] == entry["f"]) & (lab["comparator"] == "grid") & (lab["reading"] == "lab") & lab["b"].isin(M.OFFERED_BANDS) & lab["cap"].isin(M.APP_LABELS)]
+        fall = float((-pool["max_drawdown"]).max())
+        assert entry["fall"] == fall and entry["runs"] == len(pool) == 2 * 5 * 4 * 2 * (2 + 2 * 2)
+        assert entry["label"] == (M.STEADY if fall <= budget else M.NOT_STEADY)
+    labels = M.risk_labels(R.narrow(lab), None)
+    assert {x["label"] for x in labels} == {H.MISSING}  # a dry run whose budget reads TBD: every label MISSING
+
+
+def test_m0_s_rules_b_and_a_and_the_minimum_at_the_defaults_are_recomputed(decided):
+    _, runs, decision = decided
+    m0 = runs[runs["comparator"] == "m0"].assign(comparator="grid")
+    for book in (500.0, 5000.0):
+        rows = _pool(m0, "KRAKEN", book, "1x")
+        got = decision["m0"][f"{book:g}/1x"]
+        assert {float(b): v for b, v in got["N_star"].items()} == {b: _n_star(rows, b) for b in H.BANDS}
+    lab = runs[runs["comparator"] == "grid"]
+    for name, entry in decision["minimum_at_defaults"].items():
+        if entry["band"] is None:
+            continue
+        key = f"KRAKEN {M.BRACKETS[name][0]:g} 1x"
+        at = _pool(lab, "KRAKEN", M.BRACKETS[name][0], "1x")
+        at = at[(at["b"] == entry["band"]) & (at["cap"] == entry["cap"])]
+        got = entry["measures"][key]
+        assert got["pairs"] == len(at) and got["kept_swaps"] == at["kept_swaps"].sum()
+        assert got["below_min"] == at["below_min"].sum() and got["sent_swaps"] == at["sent_swaps"].sum()
+    assert (runs.loc[runs["comparator"] == "m0", "kept_swaps"] == 0).all()
+
+
+def test_a_tbd_budget_and_an_unreadable_limit_reach_the_decisions_as_missing(decided):
+    _, runs, decision = decided
+    lob = pd.read_parquet(decided[0] / "run0" / "limit_only_bands.parquet")
+    out = R.decisions(runs, lob, DECIDE, decision["boom_check"]["year_returns"] | {}, {"budget": None, "app_limit": None})
+    assert {x["label"] for x in out["risk_labels"]} == {H.MISSING}
+    assert out["app_rule"]["status"] == H.MISSING and out["minimum_at_defaults"] is None

@@ -8,13 +8,12 @@ wallets of 500, 5,000, 15,000 and 50,000 USD) on a sample of the study's 12-mont
 sliced as the study slices them). Snapshot ``6914f1d7a5c206c8`` only (the study's, PLAN.md section 3); any other is
 refused.
 
-**The decisions are a stand-in, not the study's rule.** ``holdmin`` (``quant-researcher``) is not built yet, so each
-run decides with :func:`stand_in`: the hold-mix tool with the 10 USD minimum as PLAN.md 4.2 words it, without the
-yearly reset and the descriptions (the first buy sends each coin whose swap is at least 10 USD; a breach sends the
-full vector whole; a band break needs the out-of-band coin's own swap at 10 USD or more and waits W days; a smaller
-swap's coin is kept unless the kept order fails ``check_targets``, then it is sent too). It exercises the engines' keep
-orders on real prices; it decides nothing, and no number here is a study result. Both engines run one copy of it each
-(option B: one piece of code, the engine's own ``w`` and ``value``).
+**The decisions are the study's rule.** Each run decides with ``holdmin.hold_mix_min`` (the hold-mix tool with the
+10 USD minimum, ``lab/runner/holdmin.py``, the lab's first-buy reading, no reset) on the reference engine, and with
+``nautilus_keep.run(holdmin.hold_mix_min, ...)`` on NautilusTrader: one piece of decision code (option B), each copy
+handed its own engine's ``w`` and ``value``. It decides nothing here, and no number is a study result: the study's
+NautilusTrader rerun is ``research/hold-mix-fees/nautilus_rerun.py`` (PLAN.md section 12). Until 2026-12-13 this
+script decided with a stand-in rule written in it (bug-log row #108); it switched to ``holdmin`` when that was built.
 
 For every pair it compares the orders and their kept coins exactly; the fill bars and coins exactly; every column, the
 order and fill targets, what the step saw (``seen_value``, ``seen_weights``), every leg's USD and cost (as a share of
@@ -40,6 +39,7 @@ import pandas as pd
 from lab.data.catalog import snapshot_id
 from lab.data.panel import load_panel
 from lab.runner import dipsteady as DS
+from lab.runner import holdmin as MIN
 from lab.runner import holdmix as H
 from lab.runner import keep as K
 from lab.runner import nautilus_keep as NK
@@ -63,39 +63,20 @@ F_TOL = 1e-6
 KEYS = ("cols", "targets", "seen", "legs", "recuts", "F", "bound")
 
 
-def stand_in(targets, band, wait, limits, times, minimum=DS.MIN_SWAP_USD):
-    """The stand-in decide (module docstring): one object per run, its clock from its own decisions only."""
-    coins = [(a, x, band * x) for a, x in enumerate(targets) if x > 0.0]
-    breached = pf._breach_test(limits["min_cash"], limits["max_coin"])
-    clock = {"wait": None}
-    wait_us = wait * H.DAY_US
-
-    def decide(t, w, value):
-        u = [abs(targets[a] - w[a]) * value for a in range(2)]
-        if t > 0 and breached(w):
-            clock["wait"] = times[t]
-            return targets
-        if t > 0:
-            if not any(abs(w[a] - x) > lim and u[a] >= minimum for a, x, lim in coins):
-                return None
-            if clock["wait"] is not None and times[t] - clock["wait"] < wait_us:
-                return None
-        kept = tuple(targets[a] > 0.0 and 0.0 < u[a] < minimum for a in range(2))
-        nominal = tuple(w[a] if kept[a] else targets[a] for a in range(2))
-        if t == 0 and not any(targets[a] > 0.0 and not kept[a] for a in range(2)):
-            return None
-        if t > 0 and any(kept):
-            try:
-                pf.check_targets(
-                    *nominal, min_cash=limits["min_cash"], max_coin=limits["max_coin"], headroom=HEADROOM
-                )
-            except ValueError:  # keeping would break a Steady limit: every kept coin is sent too (forced)
-                kept, nominal = (False, False), targets
-        if t > 0:
-            clock["wait"] = times[t]
-        return K.Keep(nominal, kept)
-
-    return decide
+def params_for(targets, band, wait, limits) -> dict:
+    """``holdmin.hold_mix_min``'s parameters for one setting (the lab's first-buy reading, no reset: 12-month
+    windows), with the limits as read."""
+    return {
+        "w_btc": targets[0],
+        "w_eth": targets[1],
+        "band": float(band),
+        "wait_days": int(wait),
+        "min_cash": limits["min_cash"],
+        "max_coin": limits["max_coin"],
+        "headroom": HEADROOM,
+        "reset_days": None,
+        "first_buy_waits": False,
+    }
 
 
 def kept_recuts(res: pd.DataFrame) -> dict:
@@ -197,7 +178,6 @@ def task(job: tuple) -> dict:
     spans = {w: (first, last) for w, first, last in H.rolling_windows(source)}
     piece = H.window_slice(_panel(source), *spans[k], missing=H.MISSING_CLOSES[source])
     limits = pf.risk_limits("steady")  # the limits as read from config/risk_levels.yaml, never typed
-    times = piece.index.asi8.tolist()
     out = {"pairs": 0, "orders": 0, "counts": Counter(), "largest": dict.fromkeys(KEYS, 0.0), "problems": []}
     out["seconds"] = {"reference": 0.0, "Nautilus": 0.0}
     out["closes"] = len(piece)
@@ -205,14 +185,21 @@ def task(job: tuple) -> dict:
         targets = H.mix_targets(s, f)
         costs = Costs.from_yaml(capital_usd=wallet)
         costs = costs if stress == 1.0 else costs.stressed(stress)  # as the study builds them
-        args = (targets, band, H.wait_days(cap), limits, times)
+        params = params_for(targets, band, H.wait_days(cap), limits)
         t0 = time.perf_counter()
-        ref = K.simulate(piece, costs, stand_in(*args))
+        ref = MIN.hold_mix_min(params, piece, costs)
         t1 = time.perf_counter()
-        nt = NK.simulate(piece, costs, stand_in(*args))
+        nt = NK.run(MIN.hold_mix_min, params, piece, costs)
         out["seconds"]["reference"] += t1 - t0
         out["seconds"]["Nautilus"] += time.perf_counter() - t1
         diff, found = compare(ref, nt, piece, costs, targets)
+        for name, res in (("reference", ref), ("Nautilus", nt)):
+            try:
+                MIN.check_min(res, params)  # the rule's own check, from what each engine handed it
+            except Exception as exc:
+                found.append(f"{name} check_min: {type(exc).__name__}: {exc}")
+        if [str(r) for r in ref.attrs["reasons"]] != [str(r) for r in nt.attrs["reasons"]]:
+            found.append("the reasons differ")
         out["pairs"] += 1
         out["orders"] += len(nt.attrs["orders"])
         kept = nt.attrs["order_keep"]
