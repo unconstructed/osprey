@@ -111,6 +111,18 @@ def test_the_10_usd_line_on_exact_binaries():
     assert order.targets[0] == closer  # the kept coin's nominal target is exactly the weight handed
 
 
+def test_the_first_buy_sends_a_coin_whose_swap_is_exactly_10_usd():
+    """At close 0 the swaps are T x V: at V = 40 USD, (0.25, 0.25) gives exactly 10.0 USD a coin, both sent; one
+    ulp of wallet less gives under 10 a coin: no first buy. (0.25, 0.125) at 40 USD sends BTC's 10 USD and keeps
+    ETH's 5 USD in USDC (its nominal target the weight 0 it was handed)."""
+    assert 0.25 * 40.0 == 10.0 and 0.25 * np.nextafter(40.0, 0.0) < 10.0
+    s = step_for(0.25, 0.25, 0.05)
+    assert s.decide(0, (0.0, 0.0), 40.0) == (0.25, 0.25) and s.records[0]["reason"] == "first"
+    assert step_for(0.25, 0.25, 0.05).decide(0, (0.0, 0.0), np.nextafter(40.0, 0.0)) is None
+    order = step_for(0.25, 0.125, 0.05).decide(0, (0.0, 0.0), 40.0)
+    assert isinstance(order, K.Keep) and order.targets == (0.25, 0.0) and order.keep == (False, True)
+
+
 def test_the_250_usd_example_forces_the_kept_coin_and_a_keeping_that_passes_keeps_it():
     """PLAN.md 4.3: the 78% mix (0.39, 0.39), band 30%, 250 USD: BTC at 27% sends 30 USD; ETH at 42% would keep
     7.5 USD, but (0.39, 0.42) leaves 19% cash, under 20% + h: ETH is forced (the full vector). With ETH at 37% (5
@@ -562,6 +574,33 @@ def test_the_measures_count_forced_and_small_limit_legs_and_first_buy_kept_coins
         replace(COSTS, capital_usd=150.0),
     )
     assert first["first_kept"] == 1  # 7.5 USD of ETH stays in USDC at the first buy
+
+
+def test_fills_under_the_minimum_count_first_band_and_reset_legs_only():
+    """The fill-log measures recomputed here from the fill log and the orders: a leg is 'forced' when its order
+    forced that coin, else its order's reason; fills under the minimum are first, band and reset legs under m (a
+    limit leg or a forced leg under m is counted apart). The run must hold forced legs and limit legs under m."""
+    p = params(0.39, 0.39, 0.30, 15, steady=True)
+    costs = replace(COSTS, capital_usd=250.0)
+    res = run_min(p, random_panel(365, 5, vols=(0.08, 0.08)), costs)
+    a = res.attrs
+    orders = np.asarray(a["orders"]).tolist()
+    forced = np.asarray(a["order_forced"], dtype=bool).reshape(len(orders), 2)
+    kinds, usd = [], []
+    for bar, asset, leg in zip(a["fills"]["bar"], a["fills"]["asset"], a["fills"]["usd"], strict=True):
+        i = orders.index(int(bar) - 1)
+        c = ("BTC", "ETH").index(str(asset))
+        kinds.append("forced" if forced[i, c] else str(a["reasons"][i]))
+        usd.append(float(leg))
+    under = [x < 10.0 for x in usd]
+    mm = M.min_metrics(res, p, costs)
+    want_under = sum(1 for k, u in zip(kinds, under, strict=True) if u and k in ("first", "band", "reset"))
+    limit_small = [x for k, x, u in zip(kinds, usd, under, strict=True) if u and k == "limit"]
+    forced_usd = [x for k, x in zip(kinds, usd, strict=True) if k == "forced"]
+    assert limit_small and forced_usd and any(u and k == "forced" for k, u in zip(kinds, under, strict=True))
+    assert mm["fills_under_min"] == want_under
+    assert (mm["limit_small_legs"], mm["limit_small_usd"]) == (len(limit_small), math.fsum(limit_small))
+    assert (mm["forced_legs"], mm["forced_usd"]) == (len(forced_usd), math.fsum(forced_usd))
 
 
 # --------------------------------------------------------------------- rules B, A, C and D per (s, V, k)
