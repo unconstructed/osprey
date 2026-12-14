@@ -60,7 +60,20 @@ wallets. After asking what "50% off" means, the owner answered:
   of the 11 mixes that fell more than Bold's 60%; size the auto-trading caps for the largest swaps (a first buy up to
   52.5% of the wallet, a day's turnover up to 46.1%); the router judges the minimum at the deciding close and does not
   cancel a swap that fills a little under; and a replay of a past crash in the app, as for the dip tool.
-- The buy-the-dip tools keep their fixed 10 USD minimum (owner, 2026-12-09); the owner's opt-out was said for "hold
-  this mix".
+- The buy-the-dip tools at first kept their fixed 10 USD minimum (owner, 2026-12-09); see the later answer below.
 
 Nothing in `config/` changed. The lead updates `docs/app/features.md`.
+
+## Later: the same opt-out for buy-the-dip (2026-12-14, in chat)
+
+The lead's report said that buy-the-dip kept its fixed 10 USD minimum and asked the owner to say if they wanted the
+same opt-out there. The owner answered:
+
+> yes give buy the dip the same opt out
+
+So both buy-the-dip versions (Explorer and Steady) keep 10 USD as the default minimum per swap, and the customer can
+lower it or switch it off, with one line on what share of a small swap goes to fees. Limit fixes and, in the Steady
+version, the sale back to the ceiling are always sent; the buy stop at the ceiling minus 2 points does not depend on
+the minimum. The numbers shown to customers were simulated with the minimum on: with it off, a small wallet buys more
+and pays a bigger share in fees, like the larger wallets the lab tested. The lead updated `docs/app/features.md` (the
+buy-the-dip row and the Steady version's customer text and controls). Nothing in `config/` changed.
