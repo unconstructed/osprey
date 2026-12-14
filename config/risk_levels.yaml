@@ -1,4 +1,17 @@
-# config/risk_levels.yaml — owned by risk-officer. Steady's and Bold's budgets are set (owner-approved); Balanced's is TBD.
+# config/risk_levels.yaml — owned by risk-officer. Five levels, lowest risk first (owner, 2026-11-25; Cash-first and
+# Explorer written 2026-12-14, reports/risk-officer/2026-11-25-new-risk-levels.md). Budgets set (owner-approved):
+# Cash-first 25 and Explorer 90 (both interim), Steady 35, Bold 60; Balanced's is TBD.
+# Open (that proposal, section 6, question 3): how far apart neighbouring budgets must be.
+# Open (section 6, question 7): the rule that labels a customer's mix or tool with one of these levels.
+cash_first:                      # working name (owner, 2026-11-25)
+  coins: [BTC, ETH, USDC]
+  min_cash_pct: 90               # owner-approved 2026-11-25
+  max_coin_pct: 5                # owner-approved 2026-11-25: at most 5% in each of BTC and ETH
+  # Owner-approved 2026-11-25 ("about 8% crypto"): the lab's margin inside these limits is 1 point at this level,
+  # not the usual 2, so targets go up to 4% BTC + 4% ETH. Studies at this level use it; no lab code reads it yet.
+  headroom_pct: 1
+  max_drawdown_budget_pct: 25    # interim, owner-approved 2026-11-25; replaced by the first audited strategy's MC p95
+  # Open (section 6, question 6): the hold-this-mix tool's trade limit at this level (2 a month as Steady's, or 1).
 steady:
   coins: [BTC, ETH, USDC]
   min_cash_pct: 20
@@ -31,3 +44,17 @@ balanced:
 bold:
   coins: []                      # vetted list of the most liquid tokens on Base
   max_drawdown_budget_pct: 60    # owner-approved 2026-11-25: Monte Carlo 95th-percentile max drawdown budget
+explorer:                        # working name (owner, 2026-11-25)
+  coins: [BTC, ETH, USDC]        # plus other tokens once they pass the Explorer vetting and are listed
+  # No cash floor and no cap on BTC or ETH: min_cash_pct and max_coin_pct are left out, as at Balanced and Bold, so
+  # lab.runner.portfolio.risk_limits reads min_cash and max_coin as None (no such limit). Written as 0, min_cash_pct
+  # would read 0.0, a floor at zero that the lab's 2-point margin would turn into at least 2% cash.
+  # Owner-approved 2026-11-25 (required at Explorer only; Bold unchanged). Whom it binds is open, here and at
+  # Balanced (docs/app/features.md, open items): the lab's reading, for the owner to confirm, is the lab's own
+  # strategies at this level, not the self-directed tools customers set up themselves (buy-the-dip, Explorer by its
+  # past fall, owner 2026-12-09, and hold-this-mix carry no stop-loss).
+  stop_loss_required: true
+  max_drawdown_budget_pct: 90    # interim, owner-approved 2026-11-25; replaced by the first audited strategy's MC p95
+  # Open (section 6, question 5): max_other_coin_pct, a cap on each token other than BTC and ETH.
+  # Open (section 6, question 5): the exit-cost cap, a position no larger than one swap can sell at a set cost.
+  # Open (section 6, question 8): the Explorer vetting thresholds a token must pass before it is listed here.

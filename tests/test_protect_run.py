@@ -232,8 +232,20 @@ def test_amendment_rows_are_read_from_section_11_s_list_only():
     assert not R.amendment_row_present("- **Amendment run 1**\n**Amendments**\n## 12.\n", 1)
     assert not R.amendment_row_present("## 12.\n**Amendments**\n- **Amendment run 1**\n", 1)
     assert not R.amendment_row_present(plan.replace("run 1 ", "run 10 "), 1)
-    real = R.PLAN.read_text()
-    assert "**Amendments** (dated" in real and "## 12." in real and not R.amendment_row_present(real, 1)
+    real = R.PLAN.read_text()  # read for its structure only, never for which rows it holds today (#116)
+    assert "**Amendments** (dated" in real and "## 12." in real
+    stand_in = without_amendment_run_rows(real)
+    assert not R.amendment_row_present(stand_in, 1) and not R.amendment_row_present(stand_in, 2)
+    with_row = stand_in.replace("\n## 12.", "\n- **Amendment run 1 (2026-12-01): a bug**\n## 12.", 1)
+    assert R.amendment_row_present(with_row, 1) and not R.amendment_row_present(with_row, 2)
+
+
+def without_amendment_run_rows(text: str) -> str:
+    """The plan without its '- **Amendment run k' rows: a stand-in that does not depend on which amendment runs the
+    committed plan lists today (#116; the class of #59 and #68)."""
+    return "".join(
+        line for line in text.splitlines(keepends=True) if not line.startswith("- **Amendment run")
+    )
 
 
 def test_the_out_dir_and_real_path_guards_by_hand(tmp_path, monkeypatch):
@@ -451,6 +463,9 @@ def test_a_real_amendment_needs_its_plan_row(tmp_path, monkeypatch, clean_git, c
     (out / "run0").mkdir(parents=True)
     (out / "run0" / "start.json").write_text(json.dumps({"data": "real", "fast": False}))
     write_snapshot(cat, bars_hash="0" * 64)
+    no_rows = tmp_path / "PLAN_no_rows.md"  # the real plan without its amendment-run rows (#116)
+    no_rows.write_text(without_amendment_run_rows(R.PLAN.read_text()))
+    monkeypatch.setattr(R, "PLAN", no_rows)
     assert R.main(real_args(out, cat, "--amendment", "1")) == 2
     assert "lists no '- **Amendment run 1' row" in capsys.readouterr().err
     plan = tmp_path / "PLAN.md"

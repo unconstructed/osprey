@@ -187,10 +187,16 @@ Walk-forward and cross-validation happen inside train + validate. The test windo
 
 ## Risk levels
 
-The owner set **five levels** on 2026-11-25, from least to most risk: Cash-first, Steady, Balanced, Bold and Explorer (working names; [docs/app/features.md](docs/app/features.md), "Strategies by risk level"). The file below still holds three. Cash-first and Explorer, with the owner's answers so far (Cash-first at about 8% crypto; interim budgets of 25% and 90%; a stop-loss required at Explorer only), are drafted in [reports/risk-officer/2026-11-25-new-risk-levels.md](reports/risk-officer/2026-11-25-new-risk-levels.md). `risk-officer` writes them into the file, with the test updates that proposal lists, once the TESTING.md 5.4 work is finished. The lab's code reads levels only from the file, so no study can use the new levels before then.
+The owner set **five levels** on 2026-11-25, from least to most risk: Cash-first, Steady, Balanced, Bold and Explorer (working names; [docs/app/features.md](docs/app/features.md), "Strategies by risk level"). All five are in the file. Cash-first and Explorer were written on 2026-12-14 from the owner's answers in [reports/risk-officer/2026-11-25-new-risk-levels.md](reports/risk-officer/2026-11-25-new-risk-levels.md) (Cash-first at about 8% crypto; interim budgets of 25% and 90%; a stop-loss required at Explorer only). The owner lifted the wait for the TESTING.md 5.4 work for these two entries on 2026-12-14 ([record](reports/director/2026-12-14-owner-ok-risk-levels-and-protect-gains.md)). Still open (that proposal, section 6): the spacing between budgets, the caps for tokens other than BTC and ETH, Cash-first's hold-this-mix limit, the label rule and the Explorer vetting. The block below is a summary; the file holds the comments and the self-directed tools' keys.
 
 ```yaml
-# config/risk_levels.yaml — owned by risk-officer. Steady's budget is set (owner-approved); the others are TBD.
+# config/risk_levels.yaml — owned by risk-officer (summary). Lowest risk first.
+cash_first:
+  coins: [BTC, ETH, USDC]
+  min_cash_pct: 90
+  max_coin_pct: 5
+  headroom_pct: 1                # the lab's margin at this level (2 elsewhere); no lab code reads it yet
+  max_drawdown_budget_pct: 25    # interim, owner-approved 2026-11-25
 steady:
   coins: [BTC, ETH, USDC]
   min_cash_pct: 20
@@ -203,7 +209,11 @@ balanced:
   max_drawdown_budget_pct: TBD
 bold:
   coins: []                      # vetted list of the most liquid tokens on Base
-  max_drawdown_budget_pct: TBD
+  max_drawdown_budget_pct: 60    # owner-approved 2026-11-25
+explorer:
+  coins: [BTC, ETH, USDC]        # plus other tokens once they pass the Explorer vetting
+  stop_loss_required: true       # required at Explorer only (owner, 2026-11-25); whom it binds is open (docs/app/features.md)
+  max_drawdown_budget_pct: 90    # interim, owner-approved 2026-11-25; no cash floor, no coin cap
 ```
 
 ## Strategies to build first

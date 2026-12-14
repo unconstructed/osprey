@@ -280,3 +280,29 @@ running:
 3. **Stop-loss: required at Explorer only.** Bold stays as it is today.
 
 Questions 3 and 5-8 of section 6 are still open. `config/risk_levels.yaml` is still unchanged: writing it, with the test updates of section 5, waits until the TESTING.md 5.4 work is finished.
+
+## 8. Written 2026-12-14
+
+The owner's OK of 2026-12-14 ([record](../director/2026-12-14-owner-ok-risk-levels-and-protect-gains.md): "yes do
+both") lifted the wait for the TESTING.md 5.4 work. `config/risk_levels.yaml` now holds the five levels, lowest risk
+first, with only the approved values:
+- `cash_first`: BTC, ETH, USDC; `min_cash_pct: 90`; `max_coin_pct: 5`; `headroom_pct: 1` (the lab's margin at this
+  level; studies use it, no lab code reads it yet); `max_drawdown_budget_pct: 25` (interim). `risk_limits` reads 0.90,
+  0.05 and 0.25.
+- `explorer`: BTC, ETH, USDC (other tokens once vetted); `stop_loss_required: true`; `max_drawdown_budget_pct: 90`
+  (interim). No cash floor and no coin cap: the keys are left out, as at Balanced and Bold, so `risk_limits` reads
+  None. Section 5's `min_cash_pct: 0` would read 0.0, not None: a floor at zero that the lab's 2-point margin would
+  turn into at least 2% cash.
+- Not written, as still open (section 6, questions 3 and 5-8): the budget spacing, `max_other_coin_pct`, the exit-cost
+  cap, Cash-first's hold-this-mix limit (so section 5's `hold_mix_max_rebalances_per_30d: 2` for Cash-first is left
+  out), the label rule and the vetting thresholds. Each has a one-line comment in the file.
+- The stop-loss, the lab's reading (open; for the owner to confirm, as Balanced's is, `docs/app/features.md` open
+  items): Explorer's binds the lab's own strategies at that level, not the self-directed tools customers set up
+  themselves (buy-the-dip, Explorer by its past fall since 2026-12-09, and hold-this-mix carry none).
+- The 11 hold-this-mix mixes that fell more than Bold's 60% (62.3-78.3%, NautilusTrader rerun of hold-mix-fees) are
+  proposed as Explorer in `docs/app/features.md`, pending the label rule of question 7 and the stop-loss scope (both
+  the owner's to confirm).
+- Tests: `tests/test_portfolio.py` pins the five levels, the new entries' values and keys, and the budgets' order
+  (TESTING.md bug log #115); `tests/test_holdmix_run.py` reads Steady's limit lines inside the steady entry, as section 5
+  foresaw. The config hash of every study that hashes this file moves, as with #55 and #81; Steady's
+  entry is byte for byte unchanged. A later run or rerun of such a study reads the new file (not checked here per study).

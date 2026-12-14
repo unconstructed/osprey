@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from test_portfolio import edit_steady_entry, set_steady_budget
+from test_portfolio import edit_steady_entry, set_steady_budget, steady_lines
 
 from lab.config import CONFIG_DIR
 from lab.data import catalog
@@ -537,8 +537,9 @@ def test_a_real_amendment_needs_its_plan_row(tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("key", ["min_cash_pct", "max_coin_pct"])
 def test_a_steady_level_without_both_limits_is_refused(tmp_path, key, capsys):
     cfg = copy_config(tmp_path / "cfg")
-    text = (cfg / "risk_levels.yaml").read_text()
-    line = next(x for x in text.splitlines() if x.strip().startswith(key))
+    # the steady entry's own line: cash_first, above steady, holds the same keys (#115)
+    lines = (cfg / "risk_levels.yaml").read_text().splitlines()
+    line = next(lines[i] for i in steady_lines(lines) if lines[i].strip().startswith(f"{key}:"))
     edit_steady(cfg, line + "\n", "")
     out = tmp_path / "dry"
     assert R.main(dry(out, "--config-dir", str(cfg))) == 2

@@ -665,12 +665,17 @@ def set_steady_budget(cfg, value: str) -> None:
     path.write_text("".join(lines))
 
 
+LEVELS = ("cash_first", "steady", "balanced", "bold", "explorer")  # lowest risk first (owner, 2026-11-25)
+
+
 def test_the_real_file_sets_steady_s_budget_at_35_bold_s_at_60_and_leaves_balanced_missing():
     """``config/risk_levels.yaml`` as committed: Steady's Monte Carlo 95th-percentile max drawdown budget is 35%
     (owner-approved 2026-11-21, ``reports/director/2026-11-21-owner-answers-trend-steady.md`` item 1), read as the
     fraction 0.35; Bold's is 60% (owner-approved 2026-11-25,
     ``reports/director/2026-11-25-owner-answer-momentum-bold.md``); balanced is still TBD, so a gate that needs its
-    budget is MISSING (None). The hash is of the file's bytes."""
+    budget is MISSING (None). The hash is of the file's bytes. The file holds the five levels, in order from the
+    lowest risk (Cash-first and Explorer since 2026-12-14; their values are pinned by
+    ``test_the_real_file_sets_cash_first_and_explorer_as_the_owner_approved_them``)."""
     data = (CONFIG_DIR / "risk_levels.yaml").read_bytes()
     steady = pf.risk_limits("steady")
     assert steady["max_drawdown_budget"] == 0.35 and steady["max_drawdown_budget_pct"] == 35
@@ -679,7 +684,7 @@ def test_the_real_file_sets_steady_s_budget_at_35_bold_s_at_60_and_leaves_balanc
     assert balanced["max_drawdown_budget"] is None and balanced["max_drawdown_budget_pct"] == "TBD"
     assert balanced["sha256"] == steady["sha256"]
     raw = load_yaml("risk_levels")
-    assert sorted(raw) == ["balanced", "bold", "steady"]
+    assert list(raw) == list(LEVELS)
     # bold's coin list is still empty, which risk_limits refuses (this runner holds BTC and ETH only), so its
     # budget is read with risk_limits' own rule
     assert raw["bold"]["max_drawdown_budget_pct"] == 60
@@ -696,10 +701,11 @@ def test_the_real_file_caps_the_hold_this_mix_tool_at_2_rebalances_in_30_days_in
     app's rule engine reads it; no ``lab/`` code does, and it is not a cap on our own strategies. The key is in the
     steady entry only, written once, and its value is the integer 2 (not a bool, a float or a string)."""
     raw = load_yaml("risk_levels")
-    assert sorted(raw) == ["balanced", "bold", "steady"]
+    assert list(raw) == list(LEVELS)
     value = raw["steady"][HOLD_MIX_CAP_KEY]
     assert type(value) is int and value == 2
-    assert HOLD_MIX_CAP_KEY not in raw["balanced"] and HOLD_MIX_CAP_KEY not in raw["bold"]
+    # Cash-first's own limit is still open (reports/risk-officer/2026-11-25-new-risk-levels.md, question 6)
+    assert all(HOLD_MIX_CAP_KEY not in raw[level] for level in LEVELS if level != "steady")
     # written once, as a key of the steady entry (a duplicate key would load as its last value without a word)
     lines = (CONFIG_DIR / "risk_levels.yaml").read_text().splitlines()
     hits = [i for i, x in enumerate(lines) if HOLD_MIX_CAP_KEY in x]
@@ -721,7 +727,7 @@ def test_the_real_file_lets_the_customer_pick_1_2_4_8_or_no_cap_for_the_hold_thi
     assert choices == [1, 2, 4, 8, "none"]
     assert all(type(c) is int for c in choices[:-1]) and choices[:-1] == sorted(choices[:-1])
     assert raw["steady"][HOLD_MIX_CAP_KEY] in choices
-    assert HOLD_MIX_CHOICES_KEY not in raw["balanced"] and HOLD_MIX_CHOICES_KEY not in raw["bold"]
+    assert all(HOLD_MIX_CHOICES_KEY not in raw[level] for level in LEVELS if level != "steady")
     lines = (CONFIG_DIR / "risk_levels.yaml").read_text().splitlines()
     hits = [i for i, x in enumerate(lines) if HOLD_MIX_CHOICES_KEY in x]
     assert len(hits) == 1 and hits[0] in steady_lines(lines)
@@ -805,7 +811,7 @@ def test_the_real_file_offers_the_steady_dip_tool_ceilings_10_15_and_20_with_20_
     (integers, not floats or bools; the measure a string). The ceilings are among those the study tested, 25 is
     left out, the default is the top of the choices, and the buy stop is the study's h."""
     raw = load_yaml("risk_levels")
-    assert sorted(raw) == ["balanced", "bold", "steady"]
+    assert list(raw) == list(LEVELS)
     steady = raw["steady"]
     assert {k: steady[k] for k in DIP_STEADY_KEYS} == DIP_STEADY_KEYS
     choices = steady["dip_steady_ceiling_pct_choices"]
@@ -820,7 +826,7 @@ def test_the_real_file_offers_the_steady_dip_tool_ceilings_10_15_and_20_with_20_
     assert all(c <= 100 - steady["min_cash_pct"] and c <= steady["max_coin_pct"] for c in choices)
     lines = (CONFIG_DIR / "risk_levels.yaml").read_text().splitlines()
     for key in DIP_STEADY_KEYS:
-        assert key not in raw["balanced"] and key not in raw["bold"]
+        assert all(key not in raw[level] for level in LEVELS if level != "steady")
         hits = [i for i, x in enumerate(lines) if x.lstrip().startswith(f"{key}:")]
         assert len(hits) == 1 and hits[0] in steady_lines(lines)
         assert sum(key in x for x in lines) == 1
@@ -846,6 +852,81 @@ def test_the_steady_dip_tool_keys_leave_steady_s_risk_limits_unchanged(tmp_path)
     assert without == lim
 
 
+def test_the_real_file_sets_cash_first_and_explorer_as_the_owner_approved_them():
+    """``config/risk_levels.yaml`` as committed (written 2026-12-14; owner's answers of 2026-11-25 in
+    ``reports/risk-officer/2026-11-25-new-risk-levels.md`` section 7, and the OK to write them,
+    ``reports/director/2026-12-14-owner-ok-risk-levels-and-protect-gains.md``). Read through ``risk_limits``:
+
+    - Cash-first: BTC, ETH and USDC; at least 90% cash and at most 5% in each coin; an interim budget of 25%; the
+      lab's margin there is 1 point (``headroom_pct``, which ``risk_limits`` does not read), so targets of 4% BTC +
+      4% ETH ("about 8% crypto") pass, and they would not with the usual 2 points;
+    - Explorer: BTC, ETH and USDC for now; no cash floor and no coin cap (the keys are left out, so None, as at
+      Balanced and Bold); an interim budget of 90%; a stop-loss required, at Explorer only (Bold unchanged).
+
+    Each entry holds exactly the approved keys: the open questions (section 6, questions 5, 6 and 8: the cap on
+    other tokens, the exit-cost cap, Cash-first's hold-this-mix limit, the vetting) are not written as keys."""
+    raw = load_yaml("risk_levels")
+    data = (CONFIG_DIR / "risk_levels.yaml").read_bytes()
+    cash_first = pf.risk_limits("cash_first")
+    assert cash_first == {
+        "level": "cash_first",
+        "path": str(CONFIG_DIR / "risk_levels.yaml"),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "coins": ("BTC", "ETH", "USDC"),
+        "min_cash": 0.90,
+        "max_coin": 0.05,
+        "max_drawdown_budget": 0.25,
+        "max_drawdown_budget_pct": 25,
+    }
+    assert set(raw["cash_first"]) == {
+        "coins",
+        "min_cash_pct",
+        "max_coin_pct",
+        "headroom_pct",
+        "max_drawdown_budget_pct",
+    }
+    assert type(raw["cash_first"]["headroom_pct"]) is int and raw["cash_first"]["headroom_pct"] == 1
+    h = raw["cash_first"]["headroom_pct"] / 100.0
+    limits = {"min_cash": cash_first["min_cash"], "max_coin": cash_first["max_coin"]}
+    pf.check_targets(0.04, 0.04, **limits, headroom=h)
+    for w_btc, w_eth, hh in ((0.041, 0.04, h), (0.04, 0.041, h), (0.04, 0.04, 0.02)):
+        with pytest.raises(ValueError):
+            pf.check_targets(w_btc, w_eth, **limits, headroom=hh)
+
+    explorer = pf.risk_limits("explorer")
+    assert explorer["coins"] == ("BTC", "ETH", "USDC") and explorer["sha256"] == cash_first["sha256"]
+    assert explorer["min_cash"] is None and explorer["max_coin"] is None
+    assert explorer["max_drawdown_budget"] == 0.90 and explorer["max_drawdown_budget_pct"] == 90
+    assert set(raw["explorer"]) == {"coins", "stop_loss_required", "max_drawdown_budget_pct"}
+    assert raw["explorer"]["stop_loss_required"] is True
+    # Explorer allows any BTC/ETH mix, all in crypto included; with no limit set there is no margin to keep
+    pf.check_targets(1.0, 0.0, min_cash=explorer["min_cash"], max_coin=explorer["max_coin"])
+    with pytest.raises(ValueError, match="needs a limit"):
+        pf.check_targets(
+            0.5, 0.5, min_cash=explorer["min_cash"], max_coin=explorer["max_coin"], headroom=0.02
+        )
+    # a stop-loss is required at Balanced and Explorer only
+    assert [level for level in LEVELS if raw[level].get("stop_loss_required") is True] == [
+        "balanced",
+        "explorer",
+    ]
+    assert all("stop_loss_required" not in raw[level] for level in ("cash_first", "steady", "bold"))
+
+
+def test_the_budgets_rise_from_level_to_level():
+    """The levels are clearly separated: every numeric budget in ``config/risk_levels.yaml`` is larger than the one
+    of every lower level, in the order Cash-first, Steady, Balanced, Bold, Explorer (the file's own order). A budget
+    that is not a number (Balanced's TBD) reads as MISSING and is skipped. How far apart "clearly" is, is open
+    (``reports/risk-officer/2026-11-25-new-risk-levels.md`` section 6, question 3), so only the order is pinned."""
+    raw = load_yaml("risk_levels")
+    assert list(raw) == list(LEVELS)
+    budgets = [(level, pf._budget(raw[level].get("max_drawdown_budget_pct"))) for level in LEVELS]
+    numeric = [(level, b) for level, b in budgets if b is not None]
+    assert numeric == [("cash_first", 0.25), ("steady", 0.35), ("bold", 0.60), ("explorer", 0.90)]
+    assert all(lo < hi for (_, lo), (_, hi) in zip(numeric, numeric[1:], strict=False))
+    assert dict(budgets)["balanced"] is None
+
+
 def test_the_steady_entry_helpers_edit_the_steady_entry_only(tmp_path):
     """The test helpers that edit a copied risk_levels.yaml touch the steady entry and nothing else (#55)."""
     shutil.copy(CONFIG_DIR / "risk_levels.yaml", tmp_path / "risk_levels.yaml")
@@ -854,13 +935,26 @@ def test_the_steady_entry_helpers_edit_the_steady_entry_only(tmp_path):
     got = load_yaml("risk_levels", tmp_path)
     assert got["steady"] == {**real["steady"], "max_drawdown_budget_pct": "TBD"}
     assert {k: v for k, v in got.items() if k != "steady"} == {k: v for k, v in real.items() if k != "steady"}
+    others = {k: v for k, v in real.items() if k != "steady"}
     edit_steady_entry(tmp_path, "max_drawdown_budget_pct: TBD", "max_drawdown_budget_pct: 30")
     assert pf.risk_limits(config_dir=tmp_path)["max_drawdown_budget"] == 0.3
-    assert load_yaml("risk_levels", tmp_path)["balanced"] == real["balanced"]
+    assert {k: v for k, v in load_yaml("risk_levels", tmp_path).items() if k != "steady"} == others
     # the only TBD left is balanced's
     with pytest.raises(AssertionError, match="is not exactly once in the steady entry"):
         edit_steady_entry(tmp_path, "max_drawdown_budget_pct: TBD", "max_drawdown_budget_pct: 25")
-    assert load_yaml("risk_levels", tmp_path)["balanced"] == real["balanced"]
+    assert {k: v for k, v in load_yaml("risk_levels", tmp_path).items() if k != "steady"} == others
+    # cash_first sits above steady and every level holds the same coins line: the span starts at "steady:" and
+    # stops at the next level, so a line all levels share is edited in steady alone
+    lines = (tmp_path / "risk_levels.yaml").read_text().splitlines()
+    span = steady_lines(lines)
+    assert lines[span.start] == "steady:" and lines[span.stop] == "balanced:"
+    assert (
+        sum(x.split("#")[0].strip() == "coins: [BTC, ETH, USDC]" for x in lines) == 4
+    )  # bold's is still empty
+    edit_steady_entry(tmp_path, "coins: [BTC, ETH, USDC]", "coins: [ETH, BTC, USDC]")
+    got = load_yaml("risk_levels", tmp_path)
+    assert got["steady"]["coins"] == ["ETH", "BTC", "USDC"]
+    assert {k: v for k, v in got.items() if k != "steady"} == others
     write_levels(tmp_path, STEADY)  # steady is not the last entry: the span stops at the next level
     set_steady_budget(tmp_path, "40")
     want = f"steady:\n{STEADY.replace('TBD', '40')}balanced:\n  coins: [BTC]\n"
