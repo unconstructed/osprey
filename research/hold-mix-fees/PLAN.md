@@ -719,6 +719,12 @@ HMC 12, with this study's names:
   `runs.csv` by median, linear 90th percentile and maximum at six significant figures; an L that does not read as 1,
   2, 4 or 8 makes the app rule MISSING. No reading was chosen from real-data results: none existed besides the
   parity checks, which compare engines and decide nothing.
+- **L4 (2026-12-14, lead's decision before run 0 and the rerun; it only makes the match rule stricter):** in 12.2's
+  triage, step (c) for a band edge or a limit also requires that the two engines' weight difference at that close is
+  itself a documented difference: within `TOL` (1e-9) plus `unit_step_bound` at that row, the bound the match rule
+  already uses for each row's return. As first written, (c)'s bound for those lines included the very weight
+  difference that put the input across the line, so it held whenever that difference alone did; only the minimum's
+  bound could fail. A gap that fails the added test does not stand (TESTING.md #113 (e)).
 
 ## 15. Code to build, and its tests (TESTING.md section 7, hard rule 11)
 
