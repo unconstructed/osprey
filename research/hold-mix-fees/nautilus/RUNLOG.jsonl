@@ -1,1 +1,2 @@
 {"commit": "ecf63653f964c548a10a79d920adc2cc3ab7dc91", "config_hash": "6fa15eee3d34315df5430c7e5d329cc773f78961132bfbcacd0ef37381605fba", "data": "real", "dirty": false, "out_dir": "/home/user/osprey/results/hold-mix-fees/nautilus", "rerun": 0, "script": "nautilus_rerun.py", "snapshot_id": "6914f1d7a5c206c8", "utc": "2026-12-14T12:05:05.893068+00:00"}
+{"data": "real", "event": "complete", "rerun": 0, "script": "nautilus_rerun.py", "utc": "2026-12-14T12:57:39.485007+00:00"}
