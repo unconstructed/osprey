@@ -180,8 +180,9 @@ INTERPRETATIONS = {
     "and both cost levels; robust: holdmin.robust_min; boom_check: HMC A5 with these two",
     "app_rule": "holdmin.app_rule with L as read on the lab's rolling grid runs of both sources (M0 never). Its boom "
     "check (9.3): app_rule again on the rolling windows each A5 removal keeps; a bracket is NOT ROBUST (boom) when its "
-    "default (band, cap) differs without the best year or the best two years, MISSING when either removal is "
-    "MISSING and none moved it; the single-year removals are recorded as a description",
+    "default (band, cap) differs without the best year or the best two years, MISSING when either removal or the "
+    "removal's default is MISSING and none moved it, and MISSING whenever the headline default is MISSING (a MISSING "
+    "on either side is never a move, as HMC's boom_compare); the single-year removals are recorded as a description",
     "risk_labels": "holdmin.risk_labels on the lab's runs (M0 never) with Steady's budget as read and the limit-only "
     "runs for the description",
     "minimum_at_defaults": "Sections 8, 9.4 and 10 at each bracket's app default (band, cap): per source, wallet size "
@@ -1884,6 +1885,18 @@ def _kept_rows(runs: pd.DataFrame, windows: Mapping) -> pd.DataFrame:
     return runs[keep]
 
 
+def boom_label(headline: tuple, removed: Sequence[tuple | None]) -> str:
+    """9.3's boom label of one bracket: the headline default (band, cap) against each label removal's (None: the
+    removal is MISSING). A MISSING on either side is never a move (HMC's ``boom_compare``): NOT ROBUST (boom) when a
+    removal with both sides known moves it, else MISSING when either side is MISSING anywhere, else ROBUST (boom)."""
+    if H.MISSING in headline:
+        return H.MISSING
+    known = [tuple(d) for d in removed if d is not None and H.MISSING not in d]
+    if any(d != tuple(headline) for d in known):
+        return "NOT ROBUST (boom)"
+    return H.MISSING if len(known) < len(removed) else "ROBUST (boom)"
+
+
 def app_rule_block(runs: pd.DataFrame, limit, returns: Mapping) -> dict:
     """Section 9.3 with its boom-year check (INTERPRETATIONS["app_rule"])."""
     if limit is None:
@@ -1902,23 +1915,16 @@ def app_rule_block(runs: pd.DataFrame, limit, returns: Mapping) -> dict:
         removals.append(entry)
     boom = {}
     for name, bracket in brackets.items():
-        mine = (bracket["default"]["band"], bracket["default"]["cap"])
-        label = "ROBUST (boom)"
-        moved = False
-        missing = False
-        for entry in removals:
-            if entry["name"] not in BOOM_LABEL_REMOVALS:
-                continue
-            if entry["status"] != H.OK:
-                missing = True
-                continue
-            d = entry["defaults"][name]
-            moved |= (d["band"], d["cap"]) != mine
-        if moved:
-            label = "NOT ROBUST (boom)"
-        elif missing or H.MISSING in mine:
-            label = H.MISSING
-        boom[name] = label
+        boom[name] = boom_label(
+            (bracket["default"]["band"], bracket["default"]["cap"]),
+            [
+                None
+                if entry["status"] != H.OK
+                else (entry["defaults"][name]["band"], entry["defaults"][name]["cap"])
+                for entry in removals
+                if entry["name"] in BOOM_LABEL_REMOVALS
+            ],
+        )
     return {
         "status": H.OK,
         "limit": limit,

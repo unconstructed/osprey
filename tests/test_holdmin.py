@@ -200,6 +200,27 @@ def test_a_decision_at_the_last_close_is_not_listed():
     assert s.decide(3, (0.24, 0.25), 1.0) is None and s.below == []  # below the minimum, at the last close
 
 
+def test_a_close_below_the_minimum_inside_a_wait_is_listed_and_not_held():
+    """4.3: a close below the minimum is recorded whether or not a wait runs (code review of the build, finding 5).
+    A band order at close 1 starts a 15-day wait; at close 3 BTC is out of band (0.015 > 0.0125) with u = 6 USD at
+    400 USD: below the minimum, never held. The same weights at 1,000 USD (u = 15) are a band break held by the
+    wait."""
+    s = started(step_for(0.25, 0.25, 0.05, 15))
+    assert s.decide(1, (0.10, 0.25), 1000.0) == (0.25, 0.25) and s.records[1]["reason"] == "band"
+    w = (0.25 - 0.015, 0.25)
+    assert abs(0.25 - w[0]) * 400.0 < 10.0 and s.clock["wait"] == TIMES[1]
+    assert s.decide(3, w, 400.0) is None and s.below == [3] and s.held == []
+    assert s.decide(4, w, 1000.0) is None and s.held == [4] and s.below == [3]
+    p = params(0.25, 0.25, 0.05, 15, steady=True)  # on a run: a close below the minimum inside the wait
+    btc = [100.0, 100.0, 60.0, 60.0, 66.0, 66.0, 66.0, 66.0]
+    res = run_min(p, path_panel(btc, flat(8)), replace(Costs.zero(), capital_usd=400.0))
+    a = res.attrs
+    assert a["orders"].tolist() == [0, 2] and a["reasons"].tolist() == ["first", "band"]
+    w4, v4 = np.asarray(a["seen_weights"])[4], float(a["seen_value"][4])
+    assert abs(0.25 - w4[0]) > 0.0125 and abs(0.25 - w4[0]) * v4 < 10.0  # out of band, under the minimum
+    assert a["below_min"].tolist() == [4, 5, 6] and a["held"].tolist() == []
+
+
 def test_touch_the_present_the_weight_handed_at_close_t_decides():
     a, b = started(step_for(0.25, 0.25, 0.05)), started(step_for(0.25, 0.25, 0.05))
     assert a.decide(1, (0.20, 0.25), 1000.0) == (0.25, 0.25)
@@ -576,6 +597,57 @@ def test_the_measures_count_forced_and_small_limit_legs_and_first_buy_kept_coins
     assert first["first_kept"] == 1  # 7.5 USD of ETH stays in USDC at the first buy
 
 
+def test_kept_and_sent_swaps_are_recomputed_from_the_orders_with_forced_coins_sent():
+    """Sections 8 and 12.3 item 2 (code review, finding 4): on band and reset orders, a kept coin is a kept swap (its
+    u = |T - w| V from what the step saw) and every other coin with a target above 0 and u above 0 is a sent swap,
+    forced coins included; the held-back share is kept / (kept + sent). Recomputed here from ``order_keep``,
+    ``order_forced``, ``seen_weights`` and ``seen_value`` on a run that holds forced coins."""
+    p = params(0.39, 0.39, 0.30, 15, steady=True)
+    costs = replace(COSTS, capital_usd=250.0)
+    res = run_min(p, random_panel(365, 6, vols=(0.08, 0.08)), costs)
+    a = res.attrs
+    v, w = np.asarray(a["seen_value"], dtype=float), np.asarray(a["seen_weights"], dtype=float)
+    orders = np.asarray(a["orders"]).tolist()
+    keep = np.asarray(a["order_keep"], dtype=bool).reshape(len(orders), 2)
+    forced = np.asarray(a["order_forced"], dtype=bool).reshape(len(orders), 2)
+    kept = sent = partial = forced_sent = 0
+    kept_usd = []
+    for i, t in enumerate(orders):
+        if str(a["reasons"][i]) not in ("band", "reset"):
+            continue
+        u = [abs(0.39 - w[t, c]) * v[t] for c in range(2)]
+        here_kept = [c for c in range(2) if keep[i, c]]
+        here_sent = [c for c in range(2) if not keep[i, c] and u[c] > 0.0]
+        kept, sent = kept + len(here_kept), sent + len(here_sent)
+        forced_sent += sum(1 for c in here_sent if forced[i, c])
+        kept_usd += [u[c] for c in here_kept]
+        partial += int(bool(here_kept) and bool(here_sent))
+    assert forced_sent >= 1 and kept >= 1  # the run holds forced coins (sent) and kept coins
+    mm = M.min_metrics(res, p, costs)
+    assert (mm["kept_swaps"], mm["sent_swaps"], mm["partial_rebalances"]) == (kept, sent, partial)
+    assert mm["kept_usd"] == pytest.approx(math.fsum(kept_usd), rel=1e-12)
+    assert mm["held_back_share"] == kept / (kept + sent)
+
+
+def test_a_fill_of_exactly_10_usd_is_not_under_the_minimum():
+    """Fills under the minimum are strictly under 10 USD (code review, finding 10): a band leg of exactly 10.0 USD is
+    not counted, one of nextafter(10, 0) is; a first-buy leg of 9 USD is."""
+    p = params(0.25, 0.25, 0.05, steady=True)
+    res = _fake([0, 2], ["first", "band"], [[False, False]] * 2, [[False, False]] * 2, [(0.25, 0.25)] * 2)
+    res.attrs["fills"] = pd.DataFrame(
+        {
+            "bar": [1, 1, 3, 3],
+            "asset": ["BTC", "ETH", "BTC", "ETH"],
+            "usd": [250.0, 9.0, 10.0, float(np.nextafter(10.0, 0.0))],
+            "cost": [0.15] * 4,
+        }
+    )
+    mm = M.min_metrics(res, p, COSTS)
+    assert mm["fills_under_min"] == 2
+    res.attrs["fills"].loc[3, "usd"] = 10.0
+    assert M.min_metrics(res, p, COSTS)["fills_under_min"] == 1
+
+
 def test_fills_under_the_minimum_count_first_band_and_reset_legs_only():
     """The fill-log measures recomputed here from the fill log and the orders: a leg is 'forced' when its order
     forced that coin, else its order's reason; fills under the minimum are first, band and reset legs under m (a
@@ -704,6 +776,25 @@ def test_rule_d_from_bundles_whose_settings_share_their_values_is_holdmix_robust
     theirs = H.robust(k, b)
     mine = M.robust_min(as_min(k), as_min(b))
     assert {key: mine[key] for key in theirs} == theirs
+
+
+def test_rule_d_s_value_test_reads_c_at_each_cost_level():
+    """Rule D's value test at each source and cost level reads that cost level's C (code review, finding 6): at
+    N_up = 4, I = 0.9, so a C of 0.5 passes (1 - C >= 2 (1 - I) = 0.2) and a C of 0.9 at Kraken 2x does not: WEAK."""
+    spent = {"1x": dict.fromkeys(H.CAP_LABELS, 0.5), "2x": dict.fromkeys(H.CAP_LABELS, 0.9)}
+    k, b = fake_bundle(stars=STARS_2, spent=spent), fake_bundle(stars=STARS_2, source="BINANCE")
+    r = M.robust_min(as_min(k), as_min(b))
+    assert r["N_up"] == "4" and r["value_tests"] == {
+        "KRAKEN 1x": H.SUPPORTED,
+        "KRAKEN 2x": H.WEAK,
+        "BINANCE 1x": H.SUPPORTED,
+        "BINANCE 2x": H.SUPPORTED,
+    }
+    assert r["value_test"] == H.WEAK and r["outcome_label"].endswith(f"value test {H.WEAK}")
+    theirs = H.robust(k, b)
+    assert {key: r[key] for key in theirs} == theirs
+    same = M.robust_min(as_min(fake_bundle(stars=STARS_2)), as_min(b))
+    assert same["value_test"] == H.SUPPORTED
 
 
 def test_rule_d_per_wallet_size_names_a_kraken_2x_move_at_500_usd():
@@ -849,6 +940,20 @@ def test_the_app_rule_by_hand():
         assert m["fees_1x_highest"] == 0.1 and m["fee_headroom"] == pytest.approx(2.5)
         assert set(m["fees_2x"]) == {f"{s} {b:g}" for s in H.SOURCES for b in M.BRACKETS[name]}
     assert r[UP]["wallets"] == [500.0, 5000.0]
+
+
+def test_the_margin_reads_the_highest_1x_median_across_the_bracket():
+    """9.3's margin (code review, finding 3): the fee headroom is FEE_MAX over the highest 1x median of customer fees
+    over the bracket's sources and wallet sizes, never the lowest; the 2x medians are listed per (source, V)."""
+    t = put(APP, "fees_pct_per_year", 0.2, V=5000.0, cost="1x", source="BINANCE")
+    t = put(t, "fees_pct_per_year", 0.05, V=500.0, cost="1x", source="KRAKEN")
+    t = put(t, "fees_pct_per_year", 0.07, V=500.0, cost="2x", source="BINANCE")
+    r = M.app_rule(t, 2)
+    m = r[UP]["margin"]
+    assert r[UP]["default"]["band"] == 0.3 and m["fees_1x_highest"] == 0.2
+    assert m["fee_headroom"] == H.FEE_MAX / 0.2
+    assert m["fees_2x"] == {"KRAKEN 500": 0.1, "KRAKEN 5000": 0.1, "BINANCE 500": 0.07, "BINANCE 5000": 0.1}
+    assert r[ABOVE]["margin"]["fees_1x_highest"] == 0.1  # the other bracket's wallets are not read
 
 
 def test_eligibility_is_at_most_l_inclusive():

@@ -28,11 +28,11 @@ results/hold-mix-fees; a dirty tree refuses a real rerun (a dry run records it);
 existing ``rerun<k>/`` or a RUNLOG line of rerun k, and k >= 1 needs rerun k - 1's RUNLOG start line and (real) a
 ``- **N1 rerun k`` item in section 14's amendments list; the reported run (real: the last real run in ``run.py``'s
 RUNLOG, ended 'complete') must be the run in ``--run0-dir``, of the same data (a dry run: the same synthetic seed),
-and hold every run of the list once, ok; every ``lab/`` and ``config/`` file in its ``file_hashes`` must be
-byte-identical (12.6 (c)); the catalog's snapshot id and bars hash must be section 3's and the run's (real); Steady's
-values as stop rule 11 reads them (a real rerun refuses unless min cash 0.20, coin cap 0.60, budget 0.35, L 2 and the
-choices [1, 2, 4, 8, none]: 12.6 (d)); the timing, above 480 CPU-minutes, refuses a real rerun (12.6 (e), L3; a dry
-run records it).
+and hold every run of the list once, ok; every ``lab/`` and ``config/`` file in its ``file_hashes``, and ``run.py``,
+must be byte-identical (12.6 (c), L5); the catalog's snapshot id and bars hash must be section 3's and the run's
+(real); Steady's values as stop rule 11 reads them (a real rerun refuses unless min cash 0.20, coin cap 0.60, budget
+0.35, L 2 and the choices [1, 2, 4, 8, none]: 12.6 (d)); the timing, above 480 CPU-minutes, refuses a real rerun
+(12.6 (e), L3; a dry run records it).
 
 **Then, in order:** the start record (``rerun<k>/start.json`` and its tracked copy) and a RUNLOG line are written
 before any bar is read (12.6 (d)); the panels are loaded through a guard that refuses a request reaching past
@@ -123,6 +123,7 @@ DEFAULT_RUN0 = RESULTS / "run0"
 DEFAULT_CATALOG = REPO / "data" / "catalog"
 TRACKED = HERE / "nautilus"
 PINNED_PREFIXES = ("lab/", "config/")
+PINNED_SCRIPTS = ("research/hold-mix-fees/run.py",)  # L5: run.py pinned as the reported run recorded it
 NAUTILUS_FILES = (  # 12.2 "Bugs" and 12.6 (c): not in run 0's config hash, pinned by hash in the start record
     "lab/runner/nautilus_keep.py",
     "lab/runner/nautilus_portfolio.py",
@@ -133,7 +134,6 @@ NAUTILUS_FILES = (  # 12.2 "Bugs" and 12.6 (c): not in run 0's config hash, pinn
 )
 RECORDED_FILES = (  # 12.6 (c): recorded by hash with the pinned files (they make the config hash)
     "research/hold-mix-fees/PLAN.md",
-    "research/hold-mix-fees/run.py",
     "research/hold-mix-fees/nautilus_rerun.py",
     "tests/test_holdfees_nautilus_rerun.py",
     "tests/test_nautilus_keep.py",
@@ -151,6 +151,7 @@ FULL_RESETS = (None, H.RESET_DAYS)
 TOL_SHARE = 1e-6  # 12.2: the closeness measures (shares of the wallet, percentage points, d-bar)
 RET_TOL = 1e-9  # 12.2: each row's return, plus unit_step_bound
 ROUND = 5e-13  # 12.2 (c): half of the 12th decimal the step sees
+WEIGHT_TOL = NK.TOL  # L4: a band or limit edge's weight difference, plus unit_step_bound at t
 LEG_COST_TOL = 1e-9  # USD: a booked fee against the cost model (12.2, #107)
 CPU_MINUTES_MAX = 480.0  # 12.1 and 12.6 (e), L3
 MAX_RERUNS = 2  # 12.6 (f): one real rerun and at most 2 more
@@ -193,7 +194,9 @@ READINGS = {
     "have ended 'complete'; --run0-dir must be its folder. Every run of the list must be in its runs.parquet once, "
     "status ok: a failed one has no path_hash, F or fees to reproduce (12.2), so the rerun refuses and that run needs "
     "an amendment run of run 0 first. Its start.json, runs.parquet and decision.json SHA-256 go in the start record "
-    "and are checked again at the end (12.6 (g)).",
+    "and are checked again at the end (12.6 (g)). Every lab/ and config/ file of its file_hashes, and "
+    "research/hold-mix-fees/run.py (L5: the rerun reads its Steady settings, panel checks, runs and 12.4's "
+    "comparison), must have the SHA-256 recorded there, else the rerun refuses (12.6 (c)).",
     "reference": "The fresh reference run is holdmin.hold_mix_min on the rerun's commit with run.py's per-run checks "
     "(check_min, check_keep; no book). Its path_hash, max_drawdown and fees_pct_per_year must equal the reported "
     "run's bit for bit; a difference, or a reference run that raises, is stop rule 5.",
@@ -238,7 +241,9 @@ READINGS = {
     "a kept (w_a > max_coin - h + LIMIT_TOL; w_a + T_other > 1 - min_cash - h + LIMIT_TOL), bound 5e-13 + |dw_a|; the "
     "cash limit (w_BTC + w_ETH > 1 - min_cash + LIMIT_TOL), bound 1e-12 + |d(w_BTC + w_ETH)| (two rounded weights). "
     "(c) holds when at least one test differs between the engines and every one that differs lies within its bound "
-    "of its line on both engines. A gap stands when (a), (b) and (c) hold. A pair outside the rule whose decisions "
+    "of its line on both engines and, for a band or limit test (L4), the engines' weight difference at t (|dw_a| of "
+    "the coin it reads; the larger of the two coins' for the cash limit) is within TOL (1e-9) plus the Nautilus "
+    "run's unit_step_bound at row t. A gap stands when (a), (b) and (c) hold. A pair outside the rule whose decisions "
     "are equal cannot stand (there is no deciding input).",
     "match": "Met: every pair of the list logged once, none failed, and each inside the rule or a standing gap. A "
     "failed pair is neither.",
@@ -362,23 +367,28 @@ def current_hash(rel: str, config_dir: Path | None) -> str | None:
     return _sha(cfg / Path(rel).name if rel in R.CONFIG_FILES else REPO / rel)
 
 
+def is_pinned(rel: str) -> bool:
+    """12.6 (c) and L5: the lab/ and config/ files and run.py are pinned at the reported run's hashes."""
+    return rel.startswith(PINNED_PREFIXES) or rel in PINNED_SCRIPTS
+
+
 def pinned_hashes(run0_hashes: Mapping[str, str]) -> dict[str, str]:
-    return {rel: h for rel, h in sorted(run0_hashes.items()) if rel.startswith(PINNED_PREFIXES)}
+    return {rel: h for rel, h in sorted(run0_hashes.items()) if is_pinned(rel)}
 
 
 def check_pinned(run0_hashes: Mapping[str, str], config_dir: Path | None) -> dict[str, str]:
-    """12.6 (c): the lab/ and config/ files of the run's ``file_hashes`` are run.py's own list and each is
-    byte-identical, else refuse."""
+    """12.6 (c) and L5: the lab/ and config/ files and run.py of the run's ``file_hashes`` are run.py's own list and
+    each is byte-identical, else refuse."""
     pinned = pinned_hashes(run0_hashes)
-    want = sorted(p for p in R.frozen_paths() if p.startswith(PINNED_PREFIXES))
+    want = sorted(p for p in R.frozen_paths() if is_pinned(p))
     if sorted(pinned) != want:
-        raise Refusal(f"the reported run's start record lists the lab/ and config/ files {sorted(pinned)[:5]}..., "
-                      f"not run.py's {len(want)}")  # fmt: skip
+        raise Refusal(f"the reported run's start record lists the lab/, config/ and run.py files "
+                      f"{sorted(pinned)[:5]}..., not run.py's {len(want)}")  # fmt: skip
     changed = [rel for rel in pinned if current_hash(rel, config_dir) != pinned[rel]]
     if changed:
         raise Refusal(
-            f"12.6 (c): {changed} differ from the reported run's start record: a change there needs its own dated "
-            "amendment first"
+            f"12.6 (c) and L5: {changed} differ from the reported run's start record: a change there needs its own "
+            "dated amendment first (for run.py, an amendment run of run 0, 12.2)"
         )
     return pinned
 
@@ -906,8 +916,21 @@ def tests_at(params: Mapping, w: Sequence[float], v: float, w_other: Sequence[fl
     return out
 
 
-def deciding_inputs(params: Mapping, ref: pd.DataFrame, nt: pd.DataFrame, t: int) -> tuple[bool, list[dict]]:
-    """12.2 (c) at close t: (holds, the tests that differ with their values, lines and bounds on each engine)."""
+def weight_gap(name: str, w: Sequence[float], w_other: Sequence[float]) -> float | None:
+    """L4: the two engines' weight difference behind a band or limit test of :func:`tests_at` (the largest over the
+    coins the test reads: one coin, both for the cash limit); None for the minimum's tests."""
+    if name.startswith(("minimum ", "above 0 ")):
+        return None
+    coins = range(len(pf.ASSETS)) if name == "cash limit" else [pf.ASSETS.index(name.rsplit(" ", 1)[1])]
+    return max(abs(float(w[a]) - float(w_other[a])) for a in coins)
+
+
+def deciding_inputs(
+    params: Mapping, ref: pd.DataFrame, nt: pd.DataFrame, t: int, slack_t: float
+) -> tuple[bool, list[dict]]:
+    """12.2 (c) at close t: (holds, the tests that differ with their values, lines and bounds on each engine). With
+    L4, a band or limit test also needs the engines' weight difference within WEIGHT_TOL + ``slack_t`` (the Nautilus
+    run's unit_step_bound at t)."""
     w_r = np.asarray(ref.attrs["seen_weights"], dtype=float)[t].tolist()
     w_n = np.asarray(nt.attrs["seen_weights"], dtype=float)[t].tolist()
     v_r, v_n = float(ref.attrs["seen_value"][t]), float(nt.attrs["seen_value"][t])
@@ -915,9 +938,13 @@ def deciding_inputs(params: Mapping, ref: pd.DataFrame, nt: pd.DataFrame, t: int
     differ = []
     for name in a:
         if a[name][0] != b[name][0]:
-            within = all(abs(x[1] - x[2]) <= x[3] for x in (a[name], b[name]))
+            near = all(abs(x[1] - x[2]) <= x[3] for x in (a[name], b[name]))
+            gap = weight_gap(name, w_r, w_n)
+            bound = None if gap is None else WEIGHT_TOL + float(slack_t)
+            documented = gap is None or gap <= bound
             differ.append({"test": name, "line": a[name][2], "reference": a[name][1], "nautilus": b[name][1],
-                           "bound_reference": a[name][3], "bound_nautilus": b[name][3], "within": within})  # fmt: skip
+                           "bound_reference": a[name][3], "bound_nautilus": b[name][3], "weight_gap": gap,
+                           "weight_bound": bound, "within": near and documented})  # fmt: skip
     return bool(differ) and all(x["within"] for x in differ), differ
 
 
@@ -935,7 +962,7 @@ def triage(
     mine = replay(params, nt.index.asi8.tolist(), np.asarray(nt.attrs["seen_weights"], dtype=float),
                   np.asarray(nt.attrs["seen_value"], dtype=float), t)  # fmt: skip
     b = mine == decisions(nt).get(t)
-    c, inputs = deciding_inputs(params, ref, nt, t)
+    c, inputs = deciding_inputs(params, ref, nt, t, float(slack[t]))
     return {
         "gap_a": a,
         "gap_b": b,

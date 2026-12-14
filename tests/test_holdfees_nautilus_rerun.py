@@ -268,16 +268,37 @@ def test_the_pinned_values_and_the_config_hash():
         assert N.config_hash(hashes) != base
 
 
-def test_the_pinned_files_are_run_0_s_lab_and_config_files(run0, tmp_path):
+def test_the_pinned_files_are_run_0_s_lab_and_config_files_and_run_py(run0, tmp_path):
+    """12.6 (c) and L5: run 0's lab/ and config/ files and research/hold-mix-fees/run.py, each at its recorded
+    SHA-256."""
     start = json.loads((run0 / "start.json").read_text())
     pinned = N.check_pinned(start["file_hashes"], None)
-    assert sorted(pinned) == sorted(p for p in R.frozen_paths() if p.startswith(("lab/", "config/")))
+    assert sorted(pinned) == sorted(
+        p
+        for p in R.frozen_paths()
+        if p.startswith(("lab/", "config/")) or p == "research/hold-mix-fees/run.py"
+    )
     assert "lab/runner/holdmin.py" in pinned and "config/costs.yaml" in pinned
+    assert "research/hold-mix-fees/run.py" in pinned and N.PINNED_SCRIPTS == (
+        "research/hold-mix-fees/run.py",
+    )
+    assert "research/hold-mix-fees/PLAN.md" not in pinned  # recorded, not pinned (12.6 (c))
     assert not set(N.RECORDED_FILES) & set(pinned)
     with pytest.raises(R.Refusal, match="not run.py's"):
         N.check_pinned({k: v for k, v in start["file_hashes"].items() if k != "lab/runner/keep.py"}, None)
     with pytest.raises(R.Refusal, match=r"12.6 \(c\).*lab/runner/keep.py"):
         N.check_pinned({**start["file_hashes"], "lab/runner/keep.py": "0" * 64}, None)
+    # L5: run.py changed after the reported run is refused, as holdmin.py's change is; a record without it too
+    for rel in ("research/hold-mix-fees/run.py", "lab/runner/holdmin.py"):
+        with pytest.raises(R.Refusal, match=rf"12.6 \(c\) and L5: \['{rel}'\] differ"):
+            N.check_pinned({**start["file_hashes"], rel: "0" * 64}, None)
+    with pytest.raises(R.Refusal, match="not run.py's"):
+        N.check_pinned(
+            {k: v for k, v in start["file_hashes"].items() if k != "research/hold-mix-fees/run.py"}, None
+        )
+    assert (
+        N.check_pinned({**start["file_hashes"], "research/hold-mix-fees/PLAN.md": "0" * 64}, None) == pinned
+    )
     cfg = tmp_path / "cfg"
     shutil.copytree(CONFIG_DIR, cfg)
     (cfg / "costs.yaml").write_text((cfg / "costs.yaml").read_text() + "\n")
@@ -795,11 +816,22 @@ def test_compare_on_a_real_pair_and_each_measure_at_its_tolerance(pair, monkeypa
     monkeypatch.setattr(N, "TOL_SHARE", math.nextafter(gap, 0.0))
     assert not N.compare(ref, rm, nt, bent, piece, 500.0)["match"]
     monkeypatch.undo()
-    # equal measures must be equal
-    for key in (*N.EQUAL_PATH, *N.EQUAL_COUNTS):
+    # equal measures must be equal: 12.2's list written out here (code review, finding 9)
+    path_keys = ("out_days_per_year", "in_band_share", "longest_out_days", "rebalances", "rebalances_band",
+                 "rebalances_limit", "rebalances_reset", "max_in_30d")  # fmt: skip
+    assert N.EQUAL_PATH == path_keys and N.EQUAL_COUNTS == ("kept_swaps", "sent_swaps")
+    for key in (*path_keys, "kept_swaps", "sent_swaps"):
         bad = {**nm, key: nm[key] + 1}
         got = N.compare(ref, rm, nt, bad, piece, 500.0)
         assert not got["match"] and (got["path_equal"] is False or got["counts_equal"] is False), key
+    # the smallest rebalance and first-buy swaps within 1e-6 of the reference wallet's value (finding 9)
+    v = np.asarray(ref.attrs["seen_value"], dtype=float)
+    for key in ("min_leg_usd", "first_min_leg_usd"):
+        assert math.isfinite(rm[key]) and math.isfinite(nm[key]), key
+        near = N.compare(ref, rm, nt, {**nm, key: nm[key] + 0.5e-6 * v.min()}, piece, 500.0)
+        assert near["match"] and near["min_swap_gap"] <= 1e-6, key
+        far = N.compare(ref, rm, nt, {**nm, key: nm[key] + 2e-6 * v.max()}, piece, 500.0)
+        assert not far["match"] and far["min_swap_gap"] >= 2e-6, key
     # each row's return within 1e-9 plus unit_step_bound (inclusive)
     t = len(nt) // 2
     ret = nt["ret"].to_numpy().copy()
@@ -1052,8 +1084,135 @@ def test_the_triage_at_each_boundary_on_hand_built_pairs(pair):
             moved.attrs = dict(b.attrs)
             assert N.triage(pair["params"], a, moved, t, piece, capital)["gap_a"] is want
     # no deciding test differs: (c) fails
-    held, differ = N.deciding_inputs(pair["params"], a, a, t)
+    held, differ = N.deciding_inputs(pair["params"], a, a, t, 0.0)
     assert held is False and differ == []
+
+
+def test_triage_a_compares_the_legs_and_re_cuts_filled_on_bar_t(pair):
+    """12.2 (a) reads rows 0 .. t, so the legs and kept coins' re-cuts filled on bar t (the order at close t - 1) are
+    compared (code review, finding 8). At t = 188 the reference's order at close 187 sends ETH and keeps BTC: ETH's
+    leg and BTC's kept re-cut fill on bar 188. Moved past their tolerances on the Nautilus side, (a) fails."""
+    t = 188
+    orders = np.asarray(pair["ref"].attrs["orders"]).tolist()
+    assert t - 1 in orders and t not in orders and t + 1 not in orders
+    piece, capital, params = pair["piece"], 500.0, pair["params"]
+    w_sent, w_kept, _ = knife(pair, t, 1e-10)
+    a, b = forced(pair, t, w_sent), forced(pair, t, w_kept)
+    fills, rc = b.attrs["fills"], b.attrs["recuts"]
+    at_t = fills.index[fills["bar"].to_numpy() == t]
+    kept_t = rc.index[(rc["bar"].to_numpy() == t) & rc["kept"].to_numpy(dtype=bool)]
+    assert len(at_t) == 1 and len(kept_t) == 1  # ETH's leg and BTC's kept re-cut on bar t
+    v_prev = float(a.attrs["seen_value"][t - 1])
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(N.NK, "unit_step_bound", lambda res, bars, cap: np.zeros(len(bars)))
+        assert N.triage(params, a, b, t, piece, capital)["gap_stands"] is True
+        for share, want in ((0.5e-6, True), (2e-6, False)):  # the leg's USD within 1e-6 of seen_value[t - 1]
+            moved = fills.copy()
+            moved.loc[at_t, "usd"] += share * v_prev
+            assert N.leg_gap(a, with_attrs(b, fills=moved), upto=t - 1) == 0.0
+            assert N.triage(params, a, with_attrs(b, fills=moved), t, piece, capital)["gap_a"] is want, share
+        for share, want in ((0.5e-9, True), (3e-9, False)):  # the re-cut within nautilus.TOL (+ 0 bound here)
+            moved = rc.copy()
+            moved.loc[kept_t, "usd"] += share * v_prev
+            got = N.triage(params, a, with_attrs(b, recuts=moved), t, piece, capital)
+            assert got["gap_a"] is want and got["gap_stands"] is want, share
+
+
+def band_edge(pair, t: int, delta: float) -> tuple[tuple, tuple, float]:
+    """At close t: BTC at the outermost weight under its target still in its band (|w - T| <= b T, one ulp lower is
+    out) and ``delta`` further out (out of band); ETH on its target. Returns the two weight pairs and the weight
+    difference as the triage computes it."""
+    tw, te = pair["params"]["w_btc"], pair["params"]["w_eth"]
+    line = 0.30 * tw
+    w0 = tw - line
+    while abs(w0 - tw) > line:
+        w0 = math.nextafter(w0, 1.0)
+    while abs(math.nextafter(w0, 0.0) - tw) <= line:
+        w0 = math.nextafter(w0, 0.0)
+    assert abs(w0 - tw) <= line < abs(math.nextafter(w0, 0.0) - tw)
+    w_in, w_out = (w0, te), (w0 - delta, te)
+    return w_in, w_out, abs(w_in[0] - w_out[0])
+
+
+def test_l4_a_band_edge_stands_only_when_the_weight_difference_is_a_documented_one(pair):
+    """Amendment L4: (c) for a band edge also needs the engines' weight difference at t within TOL (1e-9) plus
+    unit_step_bound at that row. BTC on its band line on the reference and delta further out on NautilusTrader: the
+    original (c) holds for any delta (the bound includes the difference itself); L4 decides."""
+    ref = pair["ref"]
+    orders = set(np.asarray(ref.attrs["orders"]).tolist())
+    t = next(x for x in range(40, 300) if x not in orders and x - 1 not in orders and x + 1 not in orders)
+    piece, capital, params = pair["piece"], 500.0, pair["params"]
+    assert N.WEIGHT_TOL == NK.TOL == 1e-9
+
+    def gap(delta, slack=None):
+        w_in, w_out, dw = band_edge(pair, t, delta)
+        a, b = forced(pair, t, w_in), forced(pair, t, w_out)
+        assert N.decisions(a).get(t) is None and N.decisions(b)[t][:2] == ("order", "band")
+        with pytest.MonkeyPatch.context() as mp:
+            bound = np.zeros(len(piece)) if slack is None else slack
+            mp.setattr(N.NK, "unit_step_bound", lambda res, bars, cap: bound)
+            got = N.triage(params, a, b, t, piece, capital)
+        tests = json.loads(got["gap_inputs"])["tests"]
+        assert [x["test"] for x in tests] == ["band BTC"] and tests[0]["weight_gap"] == dw
+        near = all(
+            abs(x - tests[0]["line"]) <= y
+            for x, y in (
+                (tests[0]["reference"], tests[0]["bound_reference"]),
+                (tests[0]["nautilus"], tests[0]["bound_nautilus"]),
+            )
+        )
+        assert near and got["gap_a"] and got["gap_b"]  # the original (c) holds; only L4 can fail it
+        return got, dw
+
+    got, _ = gap(5e-10)
+    assert got["gap_c"] is True and got["gap_stands"] is True
+    got, _ = gap(2e-9)
+    assert got["gap_c"] is False and got["gap_stands"] is False
+    # at the boundary: the tolerance exactly the weight difference holds, one ulp less fails
+    _, dw = gap(2e-9)
+    for tol, want in ((dw, True), (math.nextafter(dw, 0.0), False)):
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(N, "WEIGHT_TOL", tol)
+            assert gap(2e-9)[0]["gap_stands"] is want
+    # unit_step_bound at row t counts, and only at row t
+    at_t = np.zeros(len(piece))
+    at_t[t] = 2e-9
+    assert gap(2e-9, slack=at_t)[0]["gap_stands"] is True
+    before = np.zeros(len(piece))
+    before[t - 1] = 2e-9
+    assert gap(2e-9, slack=before)[0]["gap_stands"] is False
+
+
+def test_l4_a_limit_edge_and_the_weight_gap_by_hand(pair):
+    """L4 on a limit: BTC exactly on the coin limit's line (0.60 + LIMIT_TOL, not breached) on the reference and d
+    above it on NautilusTrader; with d 5e-10 the difference stands, with 2e-9 it does not (slack 0). The weight gap
+    by hand for every test name tests_at gives: None for the minimum's, the coin's |dw| for a coin's test, the larger
+    coin's for the cash limit."""
+    ref = pair["ref"]
+    t = 100
+    line = 0.60 + N.LIMIT_TOL
+    for d, want in ((5e-10, True), (2e-9, False)):
+        w_r, w_n = (line, 0.10), (line + d, 0.10)
+        seen = np.asarray(ref.attrs["seen_weights"], dtype=float).copy()
+        a = with_attrs(ref, seen_weights=np.where(np.arange(len(seen))[:, None] == t, np.asarray(w_r), seen))
+        b = with_attrs(ref, seen_weights=np.where(np.arange(len(seen))[:, None] == t, np.asarray(w_n), seen))
+        held, differ = N.deciding_inputs(pair["params"], a, b, t, 0.0)
+        assert [x["test"] for x in differ] == ["coin limit BTC"] and differ[0]["weight_gap"] == abs(
+            w_n[0] - w_r[0]
+        )
+        assert differ[0]["weight_bound"] == 1e-9 and held is want and differ[0]["within"] is want
+        held, _ = N.deciding_inputs(pair["params"], a, b, t, 2e-9)  # the row's unit_step_bound added
+        assert held is True
+    w, other = (0.30, 0.20), (0.30 + 3e-10, 0.20 - 7e-10)
+    for name in N.tests_at(pair["params"], w, 500.0, other, 500.0):
+        got = N.weight_gap(name, w, other)
+        if name.startswith(("minimum", "above 0")):
+            assert got is None, name
+        elif name == "cash limit":
+            assert got == max(abs(0.30 - other[0]), abs(0.20 - other[1])), name
+        else:
+            coin = ("BTC", "ETH").index(name.split()[-1])
+            assert got == abs(w[coin] - other[coin]), name
 
 
 def test_the_step_s_tests_at_their_lines_by_hand():
@@ -1473,7 +1632,7 @@ def _twice(zero: Path) -> None:
 @pytest.mark.parametrize(
     "case",
     ["workers", "rerun3", "rerun1", "inside_repo", "results", "seed", "real_run0", "missing", "failed", "twice",
-     "pinned", "config", "timing", "unreadable"],
+     "pinned", "run_py", "config", "timing", "unreadable"],
 )  # fmt: skip
 def test_dry_refusals_write_nothing(run0, tmp_path, monkeypatch, capsys, tiny, case):
     zero = copy_run0(run0, tmp_path / "z")
@@ -1482,7 +1641,8 @@ def test_dry_refusals_write_nothing(run0, tmp_path, monkeypatch, capsys, tiny, c
         "workers": "at least 1", "rerun3": "--rerun 3", "rerun1": "no start line of synthetic rerun 0",
         "inside_repo": "never writes", "results": "never writes", "seed": "synthetic seed 7",
         "real_run0": "is not a run of hold-mix-fees on synthetic data", "missing": "holds no run",
-        "failed": "failed", "twice": "twice", "pinned": "12.6 (c)", "config": "config/splits.yaml",
+        "failed": "failed", "twice": "twice", "pinned": "12.6 (c)", "run_py": "['research/hold-mix-fees/run.py'] differ",
+        "config": "config/splits.yaml",
         "timing": "the timing failed", "unreadable": "cannot read"}[case]  # fmt: skip
     if case == "workers":
         args = dry(out, zero, workers=0)
@@ -1504,6 +1664,8 @@ def test_dry_refusals_write_nothing(run0, tmp_path, monkeypatch, capsys, tiny, c
         _twice(zero)
     elif case == "pinned":
         edit_start(zero, lambda s: s["file_hashes"].update({"lab/runner/holdmin.py": "0" * 64}))
+    elif case == "run_py":  # L5: run.py changed after the reported run
+        edit_start(zero, lambda s: s["file_hashes"].update({"research/hold-mix-fees/run.py": "0" * 64}))
     elif case == "config":
         cfg = tmp_path / "cfg"
         shutil.copytree(CONFIG_DIR, cfg)

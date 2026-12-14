@@ -806,11 +806,12 @@ def _n_app(rows, b):
     return star
 
 
-def test_the_app_rule_and_the_risk_labels_are_recomputed(decided):
-    _, runs, decision = decided
-    app = decision["app_rule"]
-    assert app["status"] == "ok" and app["limit"] == 2
-    lab = runs[runs["comparator"] != "m0"]
+def _my_app(lab: pd.DataFrame, limit: int = 2) -> dict:
+    """9.3 written here, per bracket: N_G per offered band (the largest N_app over both sources, both cost levels and
+    the bracket's wallet sizes), the default (the widest acceptable band in a chain from 0.50, at both cost levels,
+    else at 1x as the fallback, else NO BAND) and its margin (the 2x medians of customer fees per (source, V), and
+    FEE_MAX over the highest 1x median)."""
+    out = {}
     for name, books in M.BRACKETS.items():
         n_g = {}
         for b in M.OFFERED_BANDS:
@@ -818,22 +819,23 @@ def test_the_app_rule_and_the_risk_labels_are_recomputed(decided):
                 _n_app(_pool(lab, s, book, c), b) for s in H.SOURCES for book in books for c in H.COST_LABELS
             ]
             n_g[b] = max(ns, key=lambda n: 4 if n == H.MORE_THAN_8 else M.APP_CAPS.index(n))
-        got = app["brackets"][name]
-        assert {float(b): v for b, v in got["N_G"].items()} == n_g
+
+        def at(s, book, c, b, cap):
+            rows = _pool(lab, s, book, c)
+            return rows[(rows["b"] == b) & (rows["cap"] == cap)]
 
         def acceptable(b, costs, n_g=n_g, books=books):
             n = n_g[b]
-            if n not in M.APP_CAPS or int(n) > 2:
+            if n not in M.APP_CAPS or int(n) > limit:
                 return None
             ok = []
             for s in H.SOURCES:
                 for book in books:
                     for c in costs:
-                        at = _pool(lab, s, book, c)
-                        at = at[(at["b"] == b) & (at["cap"] == n)]
+                        rows = at(s, book, c, b, n)
                         ok.append(
-                            np.median(at["rebalances_per_30d"]) <= 1.0
-                            and np.median(at["fees_pct_per_year"]) <= 0.25
+                            np.median(rows["rebalances_per_30d"]) <= 1.0
+                            and np.median(rows["fees_pct_per_year"]) <= 0.25
                         )
             return all(ok)
 
@@ -851,12 +853,46 @@ def test_the_app_rule_and_the_risk_labels_are_recomputed(decided):
         band, label = chain(H.COST_LABELS), M.ROBUST_LABEL
         if band == H.NO_BAND:
             band, label = chain(("1x",)), M.FALLBACK_LABEL
-        want = (
-            {"band": H.NO_BAND, "cap": None, "label": H.NO_BAND_FLAG}
-            if band == H.NO_BAND
-            else {"band": band, "cap": n_g[band], "label": label}
-        )
-        assert got["default"] == want
+        margin = None
+        if band == H.NO_BAND:
+            default = {"band": H.NO_BAND, "cap": None, "label": H.NO_BAND_FLAG}
+        else:
+            default = {"band": band, "cap": n_g[band], "label": label}
+            fees = {
+                (s, book, c): float(np.median(at(s, book, c, band, n_g[band])["fees_pct_per_year"]))
+                for s in H.SOURCES
+                for book in books
+                for c in H.COST_LABELS
+            }
+            highest = max(v for (s, book, c), v in fees.items() if c == "1x")
+            margin = {
+                "fees_2x": {f"{s} {book:g}": v for (s, book, c), v in fees.items() if c == "2x"},
+                "fees_1x_highest": highest,
+                "fee_headroom": math.inf if highest == 0.0 else 0.25 / highest,
+            }
+        out[name] = {"N_G": n_g, "default": default, "margin": margin}
+    return out
+
+
+def _same_margin(got, want) -> bool:
+    if want is None:
+        return got is None
+    headroom = None if math.isinf(want["fee_headroom"]) else want["fee_headroom"]  # JSON writes inf as null
+    return got == {**want, "fee_headroom": headroom}
+
+
+def test_the_app_rule_and_the_risk_labels_are_recomputed(decided):
+    _, runs, decision = decided
+    app = decision["app_rule"]
+    assert app["status"] == "ok" and app["limit"] == 2
+    lab = runs[runs["comparator"] != "m0"]
+    mine = _my_app(lab)
+    for name in M.BRACKETS:
+        got = app["brackets"][name]
+        assert {float(b): v for b, v in got["N_G"].items()} == mine[name]["N_G"]
+        assert got["default"] == mine[name]["default"]
+        assert _same_margin(got["margin"], mine[name]["margin"])  # the fee headroom (code review, finding 3)
+    assert any(mine[name]["margin"] is not None for name in M.BRACKETS)
     budget = decision["steady"]["budget"]
     for entry in decision["risk_labels"]:
         pool = lab[
@@ -936,6 +972,213 @@ def test_a_dry_run_whose_budget_is_tbd_and_whose_limit_does_not_read_reports_mis
 
 
 # ------------------------------------------------------------------ amendments, the RUNLOG, later stops, crashes
+
+
+# ------------------------------------------------- the boom-year checks on a dry run with enough windows
+
+
+BOOM = R.Grid(
+    mixes=((0.5, 0.5),),
+    bands=H.BANDS,
+    caps=H.CAPS,
+    books=H.BOOKS,
+    costs=H.COST_LABELS,
+    windows={"KRAKEN": (0, 12, 30, 48), "BINANCE": (8, 20, 40, 52)},
+    name="boom",
+)
+
+
+@pytest.fixture(scope="module")
+def boom(tmp_path_factory):
+    """A decidable dry run (seed 7) with four windows a source and the boom minimum lowered to 1, so both boom
+    checks run (code review, finding 2; as keep-risk-steady's boom run, TESTING.md #77)."""
+    out = tmp_path_factory.mktemp("boom")
+    mp = pytest.MonkeyPatch()
+    mp.setattr(catalog, "load_bars", _refuse_real_bars)
+    mp.setattr(R, "measure_throughput", lambda *a, **k: dict(TINY_TIMING))
+    mp.setattr(R, "FAST", BOOM)
+    mp.setattr(R, "BOOM_MIN_WINDOWS", 1)
+    code = R.main(dry(out, workers=2))
+    mp.undo()
+    assert code == 0
+    runs = pd.read_parquet(out / "run0" / "runs.parquet")
+    lob = pd.read_parquet(out / "run0" / "limit_only_bands.parquet")
+    decision = json.loads((out / "tracked" / "decision.json").read_text())
+    start = json.loads((out / "run0" / "start.json").read_text())
+    return out, runs, lob, decision, start
+
+
+def _my_year_returns(panel: pd.DataFrame) -> dict[int, float]:
+    """BTC's calendar-year returns written here: a bar's year is its close time's minus 1 day; R(Y) = the close of
+    Y's last bar over the close of Y - 1's last bar (or of Y's first bar when there is none), minus 1."""
+    close = panel[("BTC", "close")].to_numpy(dtype=float)
+    years = [(ts - pd.Timedelta(days=1)).year for ts in panel.index]
+    out = {}
+    for y in sorted(set(years)):
+        rows = [i for i, x in enumerate(years) if x == y]
+        before = [i for i, x in enumerate(years) if x == y - 1]
+        out[y] = float(close[rows[-1]] / close[before[-1] if before else rows[0]] - 1.0)
+    return out
+
+
+def _my_removals(returns: dict[int, float], windows: dict) -> list[dict]:
+    """A5's removals written here: each train year, then the best one and two years (a tie to the earlier year); a
+    12-month window k overlaps year Y when 12 (Y - 2017) - 11 <= k <= 12 (Y - 2017) + 11."""
+    ranked = sorted(range(2017, 2023), key=lambda y: (-returns[y], y))
+    out = [(str(y), [y]) for y in range(2017, 2023)] + [("best 1", ranked[:1]), ("best 2", ranked[:2])]
+    return [
+        {
+            "name": name,
+            "years": years,
+            "windows": {
+                source: [
+                    k for k in ks if not any(12 * (y - 2017) - 11 <= k <= 12 * (y - 2017) + 11 for y in years)
+                ]
+                for source, ks in windows.items()
+            },
+        }
+        for name, years in out
+    ]
+
+
+def _kept(lab: pd.DataFrame, windows: dict) -> pd.DataFrame:
+    keep = np.zeros(len(lab), dtype=bool)
+    for source, ks in windows.items():
+        keep |= (lab["source"] == source).to_numpy() & lab["window"].isin(ks).to_numpy()
+    return lab[keep | (lab["scope"] != "rolling").to_numpy()]
+
+
+def _my_boom_label(head: tuple, removed: list) -> str:
+    """9.3's boom label written here: a MISSING on either side is never a move (code review, finding 11)."""
+    if H.MISSING in head:
+        return H.MISSING
+    states = [
+        "missing" if d is None or H.MISSING in d else ("moved" if d != head else "same") for d in removed
+    ]
+    if "moved" in states:
+        return "NOT ROBUST (boom)"
+    return H.MISSING if "missing" in states else "ROBUST (boom)"
+
+
+def _rules_on(main: pd.DataFrame, lob: pd.DataFrame, windows: dict | None) -> dict:
+    """Rules B, A and C per source and setting and rule D on the windows kept here (all with None)."""
+    bundles = {}
+    for source in H.SOURCES:
+        parts = [H.pool(main, source), H.limit_only_pool(main, source), H.limit_only_pool(lob, source)]
+        if windows is not None:
+            parts = [x[x["window"].isin(windows[source]).to_numpy()] for x in parts]
+        bundles[source] = M.decide_source_min(parts[0], parts[1], limit_only_bands=parts[2])
+    return M.robust_min(bundles["KRAKEN"], bundles["BINANCE"])
+
+
+def _js(x):
+    return json.loads(R.json_text(x))
+
+
+def test_both_boom_checks_are_recomputed_on_the_windows_each_removal_keeps(boom):
+    """Finding 2 of the code review: the app rule's boom check (each removal's defaults and each bracket's label) and
+    HMC A5's (rules B-D on the kept windows and the comparison with the headline), recomputed here; the years ranked
+    on BTC's Kraken closes, recomputed by bar day from the synthetic Kraken panel."""
+    _, runs, lob, decision, start = boom
+    panel = R.load_study_panel(
+        "KRAKEN", catalog_dir=Path("."), config_dir=None, loader=R.synthetic_bar_loader(SEED)
+    )
+    kraken = _my_year_returns(panel)
+    assert {int(y): r for y, r in start["year_returns"]["KRAKEN"].items()} == kraken
+    assert decision["boom_check"]["ranked_on"] == "KRAKEN" and decision["boom_check"]["min_windows"] == 1
+    plan = _my_removals(kraken, {s: list(BOOM.windows[s]) for s in H.SOURCES})
+    lab = runs[runs["comparator"] != "m0"]
+    head = _my_app(lab)
+    # the app rule's boom check: each removal's defaults on its kept windows, then each bracket's label
+    removals = decision["app_rule"]["boom"]["removals"]
+    assert [(e["name"], e["years"], e["windows"], e["status"]) for e in removals] == [
+        (x["name"], x["years"], x["windows"], "ok") for x in plan
+    ]
+    moved_single = False
+    for entry, mine in zip(removals, plan, strict=True):
+        again = _my_app(_kept(lab, mine["windows"]))
+        assert entry["defaults"] == {name: again[name]["default"] for name in M.BRACKETS}, entry["name"]
+        moved_single |= entry["name"][0] == "2" and any(
+            again[name]["default"] != head[name]["default"] for name in M.BRACKETS
+        )
+    assert moved_single  # a single-year removal moves a default: the label must read best 1 and best 2 only
+    for name in M.BRACKETS:
+        h = (head[name]["default"]["band"], head[name]["default"]["cap"])
+        removed = [(e["defaults"][name]["band"], e["defaults"][name]["cap"]) for e in removals
+                   if e["name"] in ("best 1", "best 2")]  # fmt: skip
+        assert decision["app_rule"]["boom"]["labels"][name] == _my_boom_label(h, removed)
+    # HMC A5: rules B-D on the kept windows, and the comparison with the headline
+    main, plob = R.narrow(R.lab_runs(runs)), R.plain(lob)
+    rob = _rules_on(main, plob, None)
+    assert _js(rob) == decision["robust"]
+    a5 = decision["boom_check"]["removals"]
+    assert [(e["name"], e["years"], e["windows"]) for e in a5] == [
+        (x["name"], x["years"], x["windows"]) for x in plan
+    ]
+    changed = False
+    for entry, mine in zip(a5, plan, strict=True):
+        again = _rules_on(main, plob, mine["windows"])
+        assert entry["status"] == "ok" and entry["robust"] == _js(again), entry["name"]
+        assert entry["same_as_headline"] == _js(H.boom_compare(rob, again)), entry["name"]
+        changed |= entry["same_as_headline"]["all"] is False
+    assert changed  # some removal moves a headline value: the rules must read the kept windows
+
+
+def test_the_boom_years_are_ranked_on_kraken_s_closes_for_both_checks(boom):
+    """A5 ranks the years on Kraken's BTC closes for both sources (finding 2): handed Binance returns ranked the
+    other way round, both checks still remove Kraken's best years."""
+    _, runs, lob, decision, start = boom
+    kraken = {int(y): r for y, r in start["year_returns"]["KRAKEN"].items()}
+    returns = {"KRAKEN": kraken, "BINANCE": {y: -r for y, r in kraken.items()}}
+    plan = _my_removals(kraken, {s: list(BOOM.windows[s]) for s in H.SOURCES})
+    want = [(x["name"], x["years"], x["windows"]) for x in plan]
+    assert want[-1][1] != _my_removals(returns["BINANCE"], BOOM.windows)[-1]["years"]  # the rankings differ
+    main, plob = R.narrow(R.lab_runs(runs)), R.plain(lob)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(R, "BOOM_MIN_WINDOWS", 1)
+        block = R.app_rule_block(main, 2, returns)
+        assert [(e["name"], e["years"], e["windows"]) for e in block["boom"]["removals"]] == want
+        assert _js(block)["boom"] == decision["app_rule"]["boom"]
+        mp.setattr(R.M, "robust_min", lambda k, b: {"label": "stub"})  # the plan only
+        mp.setattr(H, "boom_compare", lambda head, removal: {})
+        check = R.boom_check(main, plob, returns, {})
+        assert [(e["name"], e["years"], e["windows"]) for e in check["removals"]] == want
+
+
+def test_the_boom_label_counts_a_missing_side_as_missing_never_as_moved():
+    """9.3's boom label (finding 11): NOT ROBUST (boom) only when a removal with both sides known moves the default;
+    a MISSING headline default, a MISSING removal or a removal's MISSING default gives MISSING otherwise."""
+    head, other, missing = (0.5, "1"), (0.3, "1"), (H.MISSING, H.MISSING)
+    cases = [
+        (head, [head, head], "ROBUST (boom)"),
+        (head, [other, head], "NOT ROBUST (boom)"),
+        (head, [None, head], H.MISSING),
+        (head, [None, other], "NOT ROBUST (boom)"),
+        (head, [missing, head], H.MISSING),
+        (head, [missing, other], "NOT ROBUST (boom)"),
+        (missing, [other, head], H.MISSING),
+        (missing, [missing, missing], H.MISSING),
+        ((H.NO_BAND, None), [(H.NO_BAND, None)] * 2, "ROBUST (boom)"),
+        ((H.NO_BAND, None), [head, (H.NO_BAND, None)], "NOT ROBUST (boom)"),
+    ]
+    for h, removed, want in cases:
+        assert R.boom_label(h, removed) == want == _my_boom_label(h, removed), (h, removed)
+
+
+def test_m0_s_paths_across_its_wallet_sizes_are_checked_on_their_own(tmp_path, monkeypatch, tiny, capsys):
+    """Section 4.5 for M0 (stop rule 8; code review, finding 7): M0's runs at 500 and 5,000 USD share one path hash,
+    whatever holdmin.acted says. An M0 run at 500 USD planted to read as acted (so the per-configuration check leaves
+    it out) with another path hash stops the run with M0's own message."""
+    real_acted, real_hash = R.M.acted, R.M.path_hash
+
+    def planted(res) -> bool:
+        a = res.attrs
+        return float(a["min_swap_usd"]) == 0.0 and float(np.asarray(a["seen_value"])[0]) == 500.0
+
+    monkeypatch.setattr(R.M, "acted", lambda res: True if planted(res) else real_acted(res))
+    monkeypatch.setattr(R.M, "path_hash", lambda res: "planted" if planted(res) else real_hash(res))
+    assert R.main(dry(tmp_path / "o")) == 3
+    _stopped(tmp_path / "o", "8", capsys, "M0's paths differ between its wallet sizes")
 
 
 def test_the_amendment_and_runlog_rules(tmp_path, tiny, capsys):
