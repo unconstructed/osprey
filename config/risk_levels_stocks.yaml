@@ -1,0 +1,9 @@
+# config/risk_levels_stocks.yaml — US stock mixes. Owned by risk-officer; changing it requires the owner's approval
+# (AGENTS.md hard rule 10). PLACEHOLDER budgets approved by the owner on 2026-12-12 ("yes to all",
+# docs/stocks/phase-0.md, section 7): the Monte Carlo 95th-percentile worst fall each level may reach.
+# Mixes and limits per level are set by the studies' pre-registrations (S1-S3) with the owner, not here yet.
+cash_first: { max_drawdown_budget_pct: 10 }
+steady:     { max_drawdown_budget_pct: 20 }
+balanced:   { max_drawdown_budget_pct: 30 }
+bold:       { max_drawdown_budget_pct: 40 }
+explorer:   { max_drawdown_budget_pct: 50 }

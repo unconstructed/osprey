@@ -1,0 +1,8 @@
+# config/splits_stocks.yaml — US stocks and funds. Fixed; approved by the owner on 2026-12-12 ("yes to all",
+# docs/stocks/phase-0.md, section 7). Changing it requires owner approval (AGENTS.md hard rule 10).
+# The crypto splits (config/splits.yaml) are unchanged. Dates are trading days, inclusive; a stock bar closes at
+# 16:00 New York time on its date (lab.data.stocks), so lab.config.in_window selects it by its date.
+deep:     { start: 1926-07-01, end: 1992-12-31 }   # market data only (Kenneth French): the trend switch's long history
+train:    { start: 1993-01-01, end: 2014-12-31 }   # includes the dot-com crash and 2008
+validate: { start: 2015-01-01, end: 2019-12-31 }
+test:     { start: 2020-01-01, end: latest }       # final holdout (2020 and 2022 falls): run ONCE per strategy
