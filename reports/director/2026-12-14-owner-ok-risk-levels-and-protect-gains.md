@@ -21,3 +21,14 @@ the same day showed `nautilus_portfolio.run(protect.protect, ...)` already runs 
 the same stops and orders as the reference, columns within 1.03e-11). The work is therefore: redo the study with the
 measured costs and the hold-this-mix default of 2026-12-14 (50% band, at most once a month), then rerun the app's
 numbers on NautilusTrader and audit them. Estimate given: about 1-1.5 million tokens.
+
+## Later: the overrun, and "keep going" (2026-12-14, in chat)
+
+The plan step (amendment R5 and N1, `e2bf573`) used about 0.86 million tokens, and the lead put the whole job at
+about 3-4 million, well past the 1-1.5 million given. The lead paused and recommended leaving the brake out of the
+first release (run 0's cost and whipsaws, V1's failure, fees 3x the placeholders), with a cheaper version (the practice
+simulator only, shown as estimates, about 0.7-1 million more) and the full version (about 2-3 million more) as the
+alternatives. The owner said: "ok keep going, let me know when it's done".
+
+The lab's reading: keep going with the plan as written (the full version: amendment run 1, then N1 on
+NautilusTrader, then a lean audit), about 2-3 million tokens more.
