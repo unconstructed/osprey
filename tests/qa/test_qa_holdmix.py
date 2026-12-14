@@ -235,9 +235,10 @@ def test_every_mix_the_steady_limits_allow_is_accepted_and_one_past_them_is_refu
 
 @pytest.mark.parametrize("wallet", H.WALLETS)
 def test_the_default_for_the_wallet_size_keeps_its_promise(wallet):
-    """features.md: up to 5,000 USD a 30% band with a cap of 2 ("at least 15 days apart"), above it 50% with a cap
-    of 1; both fix a limit hit that day, even inside the wait."""
-    band, cap = (0.30, 2) if wallet <= 5_000 else (0.50, 1)
+    """features.md: the default is a 50% band with a cap of 1 for every wallet size (owner, 2026-12-14; it replaced
+    30% with a cap of 2 up to 5,000 USD, so this test follows the docs); it fixes a limit hit that day, even inside the
+    wait."""
+    band, cap = 0.50, 1
     for w in ((0.39, 0.39), (0.1, 0.1)):
         panel = swing_panel(3)
         p = params(w, band, cap)
