@@ -211,7 +211,7 @@ bold:
 
 Benchmarks every strategy must be compared against: buy-and-hold BTC, a 50/50 BTC/USDC monthly rebalance, and random-entry strategies with the same number of trades.
 
-Cash-first and Explorer have no launch strategy yet. Like Bold, Explorer needs an engine that holds tokens other than BTC and ETH: `lab/runner/portfolio.py` and `risk_limits` accept BTC, ETH and USDC only.
+Cash-first and Explorer have no launch strategy yet. The engines hold any assets since milestone 3 part C (`portfolio.rebalance_mix` and its Nautilus twin), but `risk_limits` still reads the crypto levels with BTC, ETH and USDC only: Bold and Explorer need a reader for their token lists.
 
 ## Starter code (already built and tested)
 
@@ -254,7 +254,8 @@ The smart search, validation statistics and prediction pipeline came as tested s
 | `lab/runner/nautilus.py` | `BacktestFn` on NautilusTrader v2 (milestone 2): one `BacktestEngine` per run, disposed after use. A Nautilus strategy calls the reference rule's own decision function, so both runners decide with one piece of code; Nautilus holds the balances and books every fill and fee. Equal to the reference to `TOL` = 1e-9 (contract suite and parity test). **Single asset only.** `wrap(rule)` gives a picklable `BacktestFn` for parallel searches |
 | `lab/costs/fees.py` | `DexFeeModel`: `config/costs.yaml` as a Nautilus fee model (pool + aggregator + size-based slippage + gas). Slippage is charged as a fee at the quoted price, so no fill model is needed |
 | `lab/tracking/mlflow_log.py` | Copies a finished Optuna study into MLflow (SQLite store `mlruns/mlflow.db`): one parent run per study, one run per finished trial. The journal and Parquet files stay the record that DSR and PBO read |
-| `lab/runner/portfolio.py` | Multi-asset reference engine (BTC, ETH and USDC cash), same costs and execution model; `risk_limits` reads `config/risk_levels.yaml`. **Scouting only: it has no Nautilus counterpart yet** |
+| `lab/runner/portfolio.py` | Multi-asset reference engine, same execution model: the two-coin rules (BTC, ETH and USDC cash) unchanged, and since milestone 3 part C any assets (`rebalance_mix`, `random_mix`, `scheduled_mix` on a mix panel) with the DEX `Costs` or the stock `StockCosts` (`lab/costs/stocks.py`, `config/costs_stocks.yaml`); `risk_limits` reads `config/risk_levels.yaml`. **Scouting only**; its Nautilus twin is `lab/runner/nautilus_portfolio.py` |
+| `lab/runner/nautilus_portfolio.py` | The multi-asset engine on NautilusTrader (milestone 3): one `<CODE>X/USDX` pair per asset per run, `DexFeeModel` or `StockFeeModel` (`lab/costs/fees.py`); parity with `portfolio.py` to 1e-9 on 1-15 assets and on real Kraken and Binance train bars ([reports/milestone3/2026-12-14-any-assets.md](reports/milestone3/2026-12-14-any-assets.md)) |
 | `lab/runner/steady.py`, `holdmix.py`, `trend.py` | The rebalance-steady, hold-mix-cap and trend-steady studies' harnesses on `portfolio.py` (scouting only) |
 | `lab/data/` (`build.py`, `sources.py`, `catalog.py`, `quality.py`, `report.py`, `panel.py`, `futures.py`, `external.py`) | Milestone 1: downloads from the allow-listed sources, quality checks, the Nautilus catalog and `SNAPSHOT.json`, the data reports, the BTC + ETH panel, and Binance futures positioning data stored point in time |
 | `lab/models/dips.py` | The dip-timing study's events, features, labels and event-level validation |
@@ -265,7 +266,7 @@ The smart search, validation statistics and prediction pipeline came as tested s
 2. **Done (milestone 2): `lab/costs/fees.py`**, the fee model above.
 3. **Done (milestone 1): `lab/data/build.py`** and the rest of `lab/data/`.
 4. **MLflow logging:** search trials done (milestone 2); model versions still to build (no milestone names them).
-5. **A multi-asset Nautilus runner** (milestone 3). The launch strategies hold BTC, ETH and USDC, or K tokens, so it needs one instrument per coin. It passes the guarantees `tests/test_portfolio.py` pins for `portfolio.py` (no look-ahead, accounting against an independent book, costs), a parity test against `portfolio.py`, and a real-data parity check ("Milestones", closing a milestone).
+5. **Done (milestone 3, parts A-C): a multi-asset Nautilus runner** (`lab/runner/nautilus_portfolio.py`), for any assets since part C ([report](reports/milestone3/2026-12-14-any-assets.md)). The launch strategies hold BTC, ETH and USDC, or K tokens, so it needs one instrument per coin. It passes the guarantees `tests/test_portfolio.py` pins for `portfolio.py` (no look-ahead, accounting against an independent book, costs), a parity test against `portfolio.py`, and a real-data parity check ("Milestones", closing a milestone).
 6. **Strategies** in `strategies/`. Under the owner's option B (2026-11-25; [docs/app/technical.md](docs/app/technical.md), "Strategy settings"), each strategy's decision logic is written once, as a plain-Python decision function with no Nautilus import. A thin Nautilus strategy calls it (as `lab/runner/nautilus.py` calls the reference rules' decisions), the app's per-customer check runs the same function, and a decision-parity test pins the two together. Model-using strategies keep a `FeatureBuffer` and a `ModelPredictor`:
 
 ```python
@@ -402,7 +403,7 @@ Tokens cost the owner money. Keep every task lean, and warn before spending:
 6. **Costs are always on**, and finalists are re-run with costs doubled.
 7. **Deterministic and traceable.** Seed all randomness; every trial records data snapshot ID, git commit and seed.
 8. **Every trial is logged**, including failures and abandoned variants. Hiding trials inflates results.
-9. **Spot only.** No leverage, shorting, market making or arbitrage; only coins on the risk level's list.
+9. **Spot only.** No leverage, shorting, market making or arbitrage; only assets (coins, funds, stocks) on the risk level's list.
 10. **Ask the owner before** adding a dependency, changing `config/splits.yaml`, `config/costs.yaml` or `config/risk_levels.yaml`, or running anything that will cost money (cloud machines, paid data, or a large token spend: see "Token cost: warn first").
 11. **No result from failing code.** A backtest, search or audit only counts if the full test tier passed on that commit. New features, models, strategies and runners ship with the tests [TESTING.md](TESTING.md) section 7 describes, including a tamper-the-future test.
 
