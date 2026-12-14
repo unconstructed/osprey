@@ -14,6 +14,7 @@ written-down value.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -22,7 +23,9 @@ import pandas as pd
 import pytest
 
 from lab.runner import nautilus, reference
-from lab.runner.interface import validate_bars
+from lab.runner import nautilus_portfolio as npf
+from lab.runner import portfolio as pf
+from lab.runner.interface import BAR_COLUMNS, RESULT_COLUMNS, validate_bars
 from lab.runner.reference import Costs
 
 
@@ -48,6 +51,50 @@ def scheduled_ladder(params: dict, bars: pd.DataFrame, costs: Costs | None = Non
     for t in range(3, len(close)):
         ladder[t] = down[t - 2 : t + 1].sum() / 3.0
     return reference.scheduled(params, bars.assign(target=ladder), costs)
+
+
+def _on_one_asset(rule, rule_params, bars, costs, on_nautilus: bool) -> pd.DataFrame:
+    """A multi-asset rule (``lab/runner/portfolio.py``, milestone 3 part C) on a one-asset mix panel built from
+    ``bars``, as the contract sees a runner: the four result columns on ``bars.index``, ``n_trades`` (fill bars) and
+    ``trade_returns`` per ROUND TRIP. The engine logs one return per fill (V_open of a fill to V_open of the next);
+    a round trip starts with a fill out of a flat book, and the book is cash (constant) between an exit and the next
+    entry, so the product of its fills' returns is the contract's value[exit] / value[entry - 1]."""
+    validate_bars(bars)
+    panel = pf.make_mix_panel({"A": bars[list(BAR_COLUMNS)]}, snapshot_id="contract")
+    result = npf.run(rule, rule_params, panel, costs) if on_nautilus else rule(rule_params, panel, costs)
+    out = result[list(RESULT_COLUMNS)].copy()
+    out.index = bars.index
+    pos, turnover = out["position"].to_numpy(), out["turnover"].to_numpy()
+    trips: list[float] = []
+    for i, t in enumerate(np.flatnonzero(turnover > 0)):
+        if i == 0 or pos[t - 1] == 0.0:
+            trips.append(1.0)
+        trips[-1] *= 1.0 + result.attrs["trade_returns"][i]
+    out.attrs = {"trade_returns": np.asarray(trips, dtype=float) - 1.0, "n_trades": result.attrs["n_trades"]}
+    return out
+
+
+def mix_rebalance(params: dict, bars: pd.DataFrame, costs: Costs | None = None, on_nautilus=False) -> pd.DataFrame:
+    """``portfolio.rebalance_mix`` holding asset ``A`` at ``params["targets"]``."""
+    return _on_one_asset(pf.rebalance_mix, params, bars, costs, on_nautilus)
+
+
+def mix_ladder(params: dict, bars: pd.DataFrame, costs: Costs | None = None, on_nautilus=False) -> pd.DataFrame:
+    """``portfolio.scheduled_mix`` on the point-in-time ladder of ``scheduled_ladder`` (0, 1/3, 2/3 or 1 of ``A``,
+    the share of the last 3 bars that closed down), ordered at each close where it changes. Params other than
+    ``window`` (which must be 3) go to the rule, which refuses them."""
+    if params.get("window") != 3:
+        raise ValueError(f"mix_ladder: window must be 3, got {params.get('window')!r}")
+    validate_bars(bars)
+    close = bars["close"].to_numpy(dtype=float)
+    down = np.zeros(len(close))
+    down[1:] = close[1:] < close[:-1]
+    ladder = np.zeros(len(close))
+    for t in range(3, len(close)):
+        ladder[t] = down[t - 2 : t + 1].sum() / 3.0
+    schedule = {t: {"A": ladder[t]} for t in range(len(close)) if t == 0 or ladder[t] != ladder[t - 1]}
+    rest = {k: v for k, v in params.items() if k != "window"}
+    return _on_one_asset(pf.scheduled_mix, {**rest, "schedule": schedule}, bars, costs, on_nautilus)
 
 
 @dataclass(frozen=True)
@@ -159,7 +206,23 @@ NAUTILUS_RUNNERS = tuple(
     for r in REFERENCE_RUNNERS
 )
 
-RUNNERS = REFERENCE_RUNNERS + NAUTILUS_RUNNERS
+# Milestone 3 part C: the multi-asset engine for any assets (lab/runner/portfolio.py and nautilus_portfolio.py) on a
+# one-asset panel (docs/stocks/runner-plan.md, test 6), on both engines.
+_MIX_BAD = (
+    {"targets": {"A": 1.5}, "band": 0.0, "every": 1},
+    {"targets": {"B": 0.5}, "band": 0.0, "every": 1},
+    {"targets": {"A": 0.6}, "band": 0.0, "every": 0},
+)
+MIX_RUNNERS = tuple(
+    Runner(f"{engine}_{name}", functools.partial(fn, on_nautilus=engine == "nautilus"), params, tol=tol, bad_params=bad)
+    for engine, tol in (("ref", 1e-12), ("nautilus", nautilus.TOL))
+    for name, fn, params, bad in (
+        ("mix_rebalance", mix_rebalance, {"targets": {"A": 0.6}, "band": 0.01, "every": 2}, _MIX_BAD),
+        ("mix_ladder", mix_ladder, {"window": 3}, ({}, {"window": 3, "band": 0.0})),
+    )
+)
+
+RUNNERS = REFERENCE_RUNNERS + NAUTILUS_RUNNERS + MIX_RUNNERS
 
 
 @pytest.fixture(scope="session", params=RUNNERS, ids=[r.name for r in RUNNERS])
