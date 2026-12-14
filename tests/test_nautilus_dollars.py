@@ -79,13 +79,20 @@ def schedule(n: int, seed: int, share: float, kinds=("target", "dollar")) -> dic
     return out
 
 
+LEG_FLOOR = 1e-6  # of the wallet: far above MIN_LEG (1e-9) and the 1e-12 the rule's cash can be off (#117)
+
+
 def decider(plan: dict, costs: Costs, arity: int = 3):
     """A decide function for either engine: a target order as planned; a dollar order's legs fractions of the USDC at
     the close (a leg the cost model would not send dropped, and a leg of round-off size, at most ``MIN_LEG`` of the
     wallet: below one 1e-12-unit step Nautilus cannot send it, the documented difference tested by hand in
     ``test_a_leg_below_one_unit_step_is_not_sent_and_the_books_differ_by_that_leg_alone``, #104 (b)). The legs add up
     to at most 0.95 of the USDC the weights show: the rule sees the weights to 12 decimals, so the cash it reads can be
-    off the balance by 1e-12 of the wallet (#104 (b))."""
+    off the balance by 1e-12 of the wallet (#104 (b)). A leg of at most ``LEG_FLOOR`` (1e-6) of the wallet is dropped,
+    not one of at most ``MIN_LEG``: the leg is read from that cash, so a leg within 1e-12 of the wallet of the floor is
+    sent on one engine and not the other, and the fills (and the trade returns they split) then differ. At 1e-9 such
+    legs are common (zero costs, 0.95 of the USDC spent at every order, #117); at 1e-6 they need a leg within 1e-6 of
+    itself of the floor."""
 
     def decide(t, w, v=None):
         order = plan.get(t)
@@ -95,7 +102,7 @@ def decider(plan: dict, costs: Costs, arity: int = 3):
         if kind == "target":
             return vec
         cash = (1.0 - (w[0] + w[1])) * v
-        usd = tuple(x * cash if DL.sends(x * cash, costs) and x * cash > ND.MIN_LEG * v else 0.0 for x in vec)
+        usd = tuple(x * cash if DL.sends(x * cash, costs) and x * cash > LEG_FLOOR * v else 0.0 for x in vec)
         return DL.Dollars(usd=usd, targets=(w[0], w[1]))
 
     return decide if arity == 3 else (lambda t, w: decide(t, w))
@@ -287,6 +294,13 @@ def test_target_orders_only_are_nautilus_portfolio_s_run_bit_for_bit_and_the_ref
     costs=COSTS,
     share=0.95,
     kinds=("target", "dollar"),
+)
+@example(  # #117: with legs dropped only at MIN_LEG, a leg near 1e-9 of the wallet filled on one engine alone
+    panel=random_panel(120, 5, (0.1, 0.1), (0.0, 0.0)),
+    seed=1,
+    costs=ZERO,
+    share=0.95,
+    kinds=("dollar",),
 )
 def test_dollar_and_mixed_orders_equal_dollars_simulate_and_the_books(panel, seed, costs, share, kinds):
     plan = schedule(len(panel), seed, share, kinds=kinds)
