@@ -12,13 +12,15 @@ owner's OK (12.7).
   no gap to triage.
 - **The defaults are the same as run 0's:** for every wallet size, rebalance when a coin is 50% off target, at most
   once in any 30 days. They pass the 0.25% fee limit at measured fees, not with fees doubled.
-- **What a customer pays at the default:** a median 0.12-0.19% of the wallet a year in fees, plus our gas of about
-  0.45-0.60 USD a year. The tool trades back to the mix about twice a year.
-- **The 10 USD minimum holds.** No band, reset or first-buy swap under 10 USD was sent at any wallet size. It holds
-  back about 14% of swaps in a 500 USD wallet and almost none at 5,000 USD and above.
+- **What a customer pays at the default:** a median 0.14-0.19% of the wallet a year in fees on Kraken's prices
+  (0.11-0.16% on Binance's), plus our gas of about 0.45-0.60 USD a year. The tool trades back to the mix about twice a year.
+- **The 10 USD minimum holds at the close that decides.** A swap can fill a little smaller at the next open (PLAN.md
+  edge case 8). At the default 3 of 25,056 runs had one, the smallest 9.98 USD, at 500 USD with doubled costs; over
+  both offered bands, 438 swaps. The minimum holds back about 14% of swaps in a 500 USD wallet, about 1% at 5,000 USD
+  and under 1% above.
 - **Risk labels:** 4 of the 27 mixes are Steady (20% crypto with a quarter or more of it in BTC); the other 23 are
-  Balanced or Bold. In November only 2 mixes counted as Steady, because then every tested band counted, not only the
-  two the app offers.
+  Balanced or Bold. In November 2 mixes counted as Steady; the measure, the costs and the minimum have all changed
+  since (below).
 
 ## Run record
 
@@ -29,7 +31,7 @@ owner's OK (12.7).
 | Config hash | `6fa15eee3d34315d…` |
 | Data | snapshot `6914f1d7a5c206c8`, train closes only, the same panels as run 0 |
 | A1-N1 projection | 158.1 CPU-minutes on an idle machine (PLAN.md row A1-N1); the start record's own timing 188.9, under 480 |
-| Run | 2026-12-14 12:05-12:57 UTC, 4 workers, 52.7 minutes |
+| Run | 2026-12-14 12:05-12:57 UTC, 4 workers, 52.6 minutes |
 | Pairs | 250,560 (241,920 rolling + 8,640 full), **0 failed**; 16,200 reshuffled falls |
 
 ## The match (12.2)
@@ -58,7 +60,7 @@ Equal to run 0's section 9.3 output (`same_as_reported_run`: true; no difference
 | Above 5,000 USD | 50%, cap 1 | 2 / 1 | the same | 0.189% | 1.32 | 0.26-0.38% | ROBUST (boom) |
 
 The small-wallet default moves without the boom years: to 30% with a cap of 2 without 2017 or without the best year,
-to 30% with a cap of 1 without the best two, and to no band without 2019. The default above 5,000 USD stays in all 8
+to 30% with a cap of 1 without the best two, and to no band without 2019 (a per-year check, not one of the two the label reads). The default above 5,000 USD stays in all 8
 removals.
 
 ## 12.3 What the app may show, at the two offered bands
@@ -84,10 +86,12 @@ setting's fee estimate; the default is the 50% band.
 default's runs and the mixes of each crypto share: 1 at 20% crypto, 2 at 30-40% and 60%, 3 at 50%, 4 at 70%, 7 at 78%.
 Near the Steady limits, limit fixes add trades, as in November.
 
-**Item 6: trade sizes at the default.** The first buy is the largest swap (the crypto share of the wallet). The
-smallest band, reset or first-buy swap was 10.01 USD at 500 USD, 10.04 at 5,000, 10.12 at 15,000 and 12.35 at 50,000
-(20% crypto): the minimum held on NautilusTrader. The full table, per crypto share and setting, is in `summary.json`
-(`item_6_trade_sizes`).
+**Item 6: trade sizes at the default.** The largest single swap at the default is 52.5% of the wallet: the first buy
+of the larger coin in a 70%-crypto mix (25% or 75% BTC). Later trades back to the mix reach 33.2% (30% crypto, all
+ETH), more than the first buy in 9 of 27 mixes. The auto-trading caps should use `summary.json`'s item 6 maxima. The
+smallest band, reset or first-buy swap was 9.98 USD at 500 USD (60% crypto), 10.04 at 5,000, 10.12 at 15,000 and
+10.50 at 50,000 (40% crypto), at the fill. 3 default swaps filled under 10 USD (edge case 8); the full table, per
+crypto share and setting, is in `summary.json` (`item_6_trade_sizes`).
 
 ## 12.5 Risk labels (the worst real fall at every offered setting, both sources, both cost levels, 9,280 runs a mix)
 
@@ -114,8 +118,10 @@ the Kraken 1x 5,000 USD windows, the four Steady mixes' median reshuffled fall i
 - The default above 5,000 USD is unchanged: 50%, cap 1.
 - The default up to 5,000 USD moves from 30% with a cap of 2 to 50% with a cap of 1, because of the measured fees.
   That is the owner's aim of not trading when fees cost too much.
-- Steady labels move from 2 mixes to 4. The measure is now the worst fall at the two bands the app offers (amendment
-  L2), not at every band tested. 20% crypto with 25% or 50% BTC joins.
+- Steady labels go from November's 2 to 4. The measure changed (now every offered setting, full runs and 12-month
+  windows, four wallet sizes, 1x and 2x), and so did the costs and the minimum. Most of the gain comes from counting
+  only the two offered bands and the caps a customer can pick (L2): on this run's reference rows, every tested band
+  and cap would leave 1 mix Steady.
 
 ## Known weaknesses
 

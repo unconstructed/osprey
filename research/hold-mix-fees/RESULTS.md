@@ -19,7 +19,8 @@ copies of `results/hold-mix-fees/run0/`), and run 0's `summary.json` and `start.
 - **The 10 USD minimum changed no decision.** The fees did. It holds back about 14% of swaps in a 500 USD wallet,
   under 2% at 5,000 USD, and almost none above.
 - Only 4 of the 27 mixes stay within Steady's 35% worst fall: the 20%-crypto mixes that hold some BTC.
-- Everything came out as section 1 of the plan expected.
+- Everything came out as section 1 expected, except that at doubled costs the 50% band still passes at 500 USD on
+  Binance's prices (0.217%).
 
 ## Run record
 
@@ -48,7 +49,8 @@ USD. The 30% band fails at measured costs at 5,000 USD (0.282% Kraken, 0.257% Bi
 
 **Boom-year check (for the report only).** Above 5,000 USD: ROBUST (boom), the default stays in all 8 removals. Up to
 5,000 USD: **NOT ROBUST (boom)**. Without 2017, or without the best year, it moves to 30% with a cap of 2; without the
-best two years, to 30% with a cap of 1; without 2019, no band meets the conditions.
+best two years, to 30% with a cap of 1; without 2019 (a per-year check, not one of the two the label
+reads), no band meets the conditions.
 
 ## Rules A-D per source, wallet size and cost level
 
@@ -62,8 +64,8 @@ Rule A's band b* and its cap (NNN = no band passes):
 - Rule B's caps by band (N\*), the same at both cost levels: Kraken 8 at 10%, 4 at 15% and 20%, 2 at 30%, 1 at 50%,
   at every wallet size. Binance the same except 2 at 20% (500 and 5,000 USD) and 1 every 60 days at 50%, which the
   app rule rounds up to 1 (N\*_app = max(N\*, 1), section 9.2). 5%: more than 8 everywhere.
-- Rule D (5,000 USD headline): band 50%, cap 1, **NOT ROBUST** (no band passes at 2x, so the robust b* is "none" at
-  every wallet size). Rule C: EVIDENCE FOR A LIMIT AT 2, value test SUPPORTED on both sources at both cost levels.
+- Rule D (5,000 USD headline): band 50%, cap 1, **NOT ROBUST** (at 2x no band passes on Kraken's prices at any wallet
+  size, so the robust b* is "none" at every wallet size). Rule C: EVIDENCE FOR A LIMIT AT 2, value test SUPPORTED on both sources at both cost levels.
   Steady's limit of 2 is unchanged.
 
 ## What the minimum changed (M0, no minimum, Kraken 1x)
@@ -82,7 +84,7 @@ The same bands and caps with and without the minimum. The defaults moved because
 | Kraken 500 1x | 13.7% (784 of 5,733) | 321 swaps over 1,620 window-years; 48 USD of our gas in all |
 | Binance 500 1x | 14.5% | 270 over 1,404 |
 | Kraken 5,000 1x | 1.4% | 25 over 1,620 |
-| 15,000 and 50,000 USD | 0.2-0.6% | 1-10 |
+| 15,000 and 50,000 USD | 0.1-0.6% (both sources) | 1-10 |
 
 A close where the minimum held back the coin that left its band came 15 times in 1,620 Kraken 500 USD windows, and
 never at 5,000 USD or above. One forced swap (a coin that had to be sent to keep a Steady limit) in 1,620. Section
