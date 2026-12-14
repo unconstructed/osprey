@@ -20,4 +20,5 @@ the study claims no edge.
   setting that looked best after run 0, sell 10% below the high and buy back 30 days later: **it does not hold up**
   on 2023-01-02 .. 2024-07-01 (falls deeper than the tool alone, never ahead; [VALIDATE.md](VALIDATE.md)).
   Validate-window looks used: 1 of 1. The test window is never read.
+- Status 2026-12-14: amendment R5 and N1 (a redo with the measured costs and the 50% / once-a-month tool, then a NautilusTrader rerun) are planned and reviewed but **not built**: the owner left the brake out of the first release ([record](../../reports/director/2026-12-14-owner-ok-risk-levels-and-protect-gains.md)).
 - Every number it will produce is SCOUTING (the reference engine, placeholder costs), not NautilusTrader.

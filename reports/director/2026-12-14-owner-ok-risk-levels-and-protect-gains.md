@@ -32,3 +32,10 @@ alternatives. The owner said: "ok keep going, let me know when it's done".
 
 The lab's reading: keep going with the plan as written (the full version: amendment run 1, then N1 on
 NautilusTrader, then a lean audit), about 2-3 million tokens more.
+
+## Later: left out of the first release (2026-12-14, in chat)
+
+After "keep going", the build started (amendment run 1's script and the NautilusTrader rerun). The owner then said:
+"You can leave it out but how will users protect their gains?". The lab's reading: "protect my gains" is left out of
+the first release, as the lead had recommended. The build was stopped at once; no file of it had been written. The
+plan (R5 and N1, `e2bf573`) stays committed for later. The owner's question is answered in chat.
