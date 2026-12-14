@@ -39,3 +39,12 @@ After "keep going", the build started (amendment run 1's script and the Nautilus
 "You can leave it out but how will users protect their gains?". The lab's reading: "protect my gains" is left out of
 the first release, as the lead had recommended. The build was stopped at once; no file of it had been written. The
 plan (R5 and N1, `e2bf573`) stays committed for later. The owner's question is answered in chat.
+
+## Later: a drop alert and Move to cash instead (2026-12-14, in chat)
+
+Asked "Should I add a drop alert and a one-tap 'Move to cash' button to the app plan in place of the automatic
+brake?", the owner said: "Yes". Written into `docs/app/features.md`: Move to cash (Account, phase 1: one tap sells
+every coin to USDC, shows the fees first and pauses the customer's strategies, own rules and hold-this-mix so nothing
+buys straight back) and the drop alert (Notifications, phase 1: the customer picks X, suggested 15%; it never trades).
+The lab's readings: the pause on Move to cash, the suggested 15%, and the high counted from when the alert is
+switched on, adjusted for cash in and out. Neither feature trades by itself, so no study is needed.
