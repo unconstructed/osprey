@@ -77,3 +77,13 @@ version, the sale back to the ceiling are always sent; the buy stop at the ceili
 the minimum. The numbers shown to customers were simulated with the minimum on: with it off, a small wallet buys more
 and pays a bigger share in fees, like the larger wallets the lab tested. The lead updated `docs/app/features.md` (the
 buy-the-dip row and the Steady version's customer text and controls). Nothing in `config/` changed.
+
+## Later: other bands get a warning, not a rerun (2026-12-14, in chat)
+
+Asked whether to rerun the bands other than 30% and 50% on NautilusTrader (about 1-1.5M tokens), the owner said:
+"no we dont need to run it for every band just warn them".
+
+The lab's reading: for a band other than 30% or 50% the app shows no past numbers and no risk label, only the line
+"This setting hasn't been tested. A tighter band trades more often and pays more in fees." No number from the
+practice simulator is shown for those bands (hard rule 3: numbers customers see come from NautilusTrader).
+Written into `docs/app/features.md`.
