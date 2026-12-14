@@ -706,6 +706,19 @@ HMC 12, with this study's names:
 - **L3 (2026-12-13, lead's decision before any code or run; cannot change after any run 0 number except to become
   stricter):** the rerun's projection guard is 480 CPU-minutes (local compute, no money; about 2 hours on 4 workers),
   pinned before run 0. Above 480 the rerun does not start, and the lead asks the owner.
+- **B1 (2026-12-14, lead's decision after the build of sections 15.2 and 15.3 and before any run on real data except
+  15.1's and 15.2's parity checks):** the readings the build pinned where this plan leaves room are adopted as written
+  in `lab/runner/holdmin.py`'s `READINGS_PINNED` and `research/hold-mix-fees/run.py`'s `INTERPRETATIONS`, each with
+  its reason (TESTING.md #109, #110). In short: a band or reset swap of exactly 10 USD is sent, its size read from the
+  `seen_value` and `seen_weights` the engine hands the step; an order with no kept coin is the plain target vector; at
+  the first buy a kept coin stays in USDC, and no order is sent if every coin would be kept; when keeping a coin
+  would fail `check_targets`, both coins are sent (forced); closes below the minimum are listed apart from held
+  closes; rules B-D per (s, V, k) by relabelling that setting's rows, rule D per wallet size; the app rule's MISSING
+  cases and labels, the fee headroom and the risk label's tie order as pinned; M0's runs logged apart and kept out of
+  every decision pool; the independent book on runs 1, 10, 19, ... of each block; the cross-check with HMC's
+  `runs.csv` by median, linear 90th percentile and maximum at six significant figures; an L that does not read as 1,
+  2, 4 or 8 makes the app rule MISSING. No reading was chosen from real-data results: none existed besides the
+  parity checks, which compare engines and decide nothing.
 
 ## 15. Code to build, and its tests (TESTING.md section 7, hard rule 11)
 
