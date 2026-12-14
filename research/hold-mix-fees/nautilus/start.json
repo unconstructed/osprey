@@ -1,0 +1,695 @@
+{
+ "amendment": "N1",
+ "catalog_dir": "/home/user/osprey/data/catalog",
+ "config_dir": null,
+ "config_hash": "6fa15eee3d34315df5430c7e5d329cc773f78961132bfbcacd0ef37381605fba",
+ "costs": {
+  "15000 1x": {
+   "aggregator_fee_bps": 15.0,
+   "capital_usd": 15000.0,
+   "gas_usd_per_trade": 0.15,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     30.0
+    ],
+    [
+     1000.0,
+     54.0
+    ],
+    [
+     10000.0,
+     26.0
+    ],
+    [
+     50000.0,
+     5.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "15000 2x": {
+   "aggregator_fee_bps": 30.0,
+   "capital_usd": 15000.0,
+   "gas_usd_per_trade": 0.3,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     60.0
+    ],
+    [
+     1000.0,
+     108.0
+    ],
+    [
+     10000.0,
+     52.0
+    ],
+    [
+     50000.0,
+     10.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "500 1x": {
+   "aggregator_fee_bps": 15.0,
+   "capital_usd": 500.0,
+   "gas_usd_per_trade": 0.15,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     30.0
+    ],
+    [
+     1000.0,
+     54.0
+    ],
+    [
+     10000.0,
+     26.0
+    ],
+    [
+     50000.0,
+     5.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "500 2x": {
+   "aggregator_fee_bps": 30.0,
+   "capital_usd": 500.0,
+   "gas_usd_per_trade": 0.3,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     60.0
+    ],
+    [
+     1000.0,
+     108.0
+    ],
+    [
+     10000.0,
+     52.0
+    ],
+    [
+     50000.0,
+     10.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "5000 1x": {
+   "aggregator_fee_bps": 15.0,
+   "capital_usd": 5000.0,
+   "gas_usd_per_trade": 0.15,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     30.0
+    ],
+    [
+     1000.0,
+     54.0
+    ],
+    [
+     10000.0,
+     26.0
+    ],
+    [
+     50000.0,
+     5.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "5000 2x": {
+   "aggregator_fee_bps": 30.0,
+   "capital_usd": 5000.0,
+   "gas_usd_per_trade": 0.3,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     60.0
+    ],
+    [
+     1000.0,
+     108.0
+    ],
+    [
+     10000.0,
+     52.0
+    ],
+    [
+     50000.0,
+     10.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "50000 1x": {
+   "aggregator_fee_bps": 15.0,
+   "capital_usd": 50000.0,
+   "gas_usd_per_trade": 0.15,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     30.0
+    ],
+    [
+     1000.0,
+     54.0
+    ],
+    [
+     10000.0,
+     26.0
+    ],
+    [
+     50000.0,
+     5.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  },
+  "50000 2x": {
+   "aggregator_fee_bps": 30.0,
+   "capital_usd": 50000.0,
+   "gas_usd_per_trade": 0.3,
+   "pool_fee_bps": 0.0,
+   "slippage_bps": [
+    [
+     100.0,
+     60.0
+    ],
+    [
+     1000.0,
+     108.0
+    ],
+    [
+     10000.0,
+     52.0
+    ],
+    [
+     50000.0,
+     10.0
+    ]
+   ],
+   "stress_multiplier": 2.0
+  }
+ },
+ "data": "real",
+ "file_hashes": {
+  "config/costs.yaml": "d8fa0cee70aae805d25a07c0eb16d540973b20ca1bf41a44743683e04c77de0f",
+  "config/risk_levels.yaml": "6f89f925126ee75249ce1d91bac57a68e08b728e5fec1d38a203b60d2208995e",
+  "config/splits.yaml": "a31ccc1477dc8292b38d67e9d6874f0c049dea98d53b24cfceee749c9a454f4c",
+  "lab/config.py": "41b15617cbb5bec9c253e4d626772924358b5d721272b7bfdb80b362703f3f26",
+  "lab/costs/__init__.py": "5b2862871260495c99033f0b4aa2f7639f42ed68326b02ce7008e4c1a4bcf27e",
+  "lab/costs/fees.py": "1758cd88c5b3f988a9635f019568c57acd54f22f78f3aa935ee3805868c87f03",
+  "lab/data/catalog.py": "fc2705cb2b8ce09d54528fc4b61835d51cabdd0cbec96f3f47ae37800cf65a35",
+  "lab/data/external.py": "958f5b72624a96567e86ba7acaa6c04cc0b3e40b1c80fda508cdf935e8889b0e",
+  "lab/data/panel.py": "a3e672b5bd95f7557308df93664ec4f7c26705579a3f47d298444c772bd786f9",
+  "lab/runner/dollars.py": "2b4dff543e983d19ac1c278ac454b078ab599efec5c24edb6eb1263f784aaa55",
+  "lab/runner/holdmin.py": "7a7e45025cbfc511d424b175e429392938e758c71a9ae86105ece41aa986ab45",
+  "lab/runner/holdmix.py": "713c1e700c36187e34f83c6607552889a90a986c4cbe58b574354635515634b3",
+  "lab/runner/interface.py": "cf93f1b1a2ee5a01741a762277c7ced9528fd3fc874d62f64dd9a5c2cff0a3b6",
+  "lab/runner/keep.py": "7573c64dc62604d025c73e8cec6d9c5ff5539713214837209707b9e7b4e76afc",
+  "lab/runner/nautilus.py": "b8025724cbea01332257f3ad13f7b4acc414bb4f1bfb73fea97a6dd346af5f6d",
+  "lab/runner/nautilus_dollars.py": "3cd64eb1743fa1cbe890bd2a5b84a27deea54fd621878913ed7dd427067b3ccf",
+  "lab/runner/nautilus_keep.py": "fee11ded1a4b18f0167fbddb87fdb39f77100e1d3803ccde5e8bb2aec78f2823",
+  "lab/runner/nautilus_portfolio.py": "8c8021036ae210b0f882ba21dee41cab91b9eed9dbc8f62dd7e40d3d746f1689",
+  "lab/runner/portfolio.py": "3f8088a9729586753b000dd911437336ef3cdfd2f14e24b9102d67cccd6fc597",
+  "lab/runner/reference.py": "b8d3247871807da8eb2221ce2355dd0707d4178ced0c50f9834882178caef8de",
+  "lab/runner/steady.py": "df859668ee7d23a8960bcf660b63b8acb41ac5c80d2431c52272ac7d0196c264",
+  "lab/validation/__init__.py": "b93cae4be9adcf12237c75198586b8e3b6eaabfa4cc379eba05692d79c47c5a1",
+  "lab/validation/montecarlo.py": "f1d596fede61e42e49d1e64b8ae720b934d76a8323489709a81cc9dd199d0a76",
+  "lab/validation/splits.py": "d1eff9d4caa9fe35c2f918dadbeea33fa8743a63f5751210989acee773864856",
+  "lab/validation/stats.py": "725602bd575fec438d58967d1b024dcbb1f321e659ac92936a214398610b0ab9",
+  "pyproject.toml": "a12718053fdbfc50bbcfb93b7e61fb902ccb72a58589b5c8115dd9f6a45fbd53",
+  "research/hold-mix-fees/PLAN.md": "10f2a3d29555d5ab99182cd8359a306513b9a1e997621ec44f1082c3a92817d8",
+  "research/hold-mix-fees/nautilus_rerun.py": "1b66d9b8f2bf784033d1fd7486b52e687068f1da0d49d2ee53f380517c63413a",
+  "research/hold-mix-fees/run.py": "add0e470d6886a0dffb7722231104d514bb61412f4e182b9be9a0eb601143c3c",
+  "tests/test_holdfees_nautilus_rerun.py": "45aea902c186f3689a02fdc4dc9d70d6e3a10fd3604712d4156203e9ca6fa910",
+  "tests/test_nautilus_keep.py": "cb2ab242919b7eb14f7263b17746f8a647fa555b9147f1b32bb561f8e1d2a515",
+  "uv.lock": "ef48f68448cbf47724f9e3cb81e7d738cb6fa8a5a62f71f3e7c34d90b4c4ca51"
+ },
+ "git": {
+  "changes": [],
+  "commit": "ecf63653f964c548a10a79d920adc2cc3ab7dc91",
+  "dirty": false
+ },
+ "grid": {
+  "counts": {
+   "full": 8640,
+   "mc_falls": 16200,
+   "rolling": 241920,
+   "total": 250560,
+   "windows": 112
+  },
+  "full": true,
+  "mixes": [
+   [
+    0.2,
+    0.0
+   ],
+   [
+    0.2,
+    0.25
+   ],
+   [
+    0.2,
+    0.5
+   ],
+   [
+    0.2,
+    0.75
+   ],
+   [
+    0.2,
+    1.0
+   ],
+   [
+    0.3,
+    0.0
+   ],
+   [
+    0.3,
+    0.25
+   ],
+   [
+    0.3,
+    0.5
+   ],
+   [
+    0.3,
+    0.75
+   ],
+   [
+    0.3,
+    1.0
+   ],
+   [
+    0.4,
+    0.0
+   ],
+   [
+    0.4,
+    0.25
+   ],
+   [
+    0.4,
+    0.5
+   ],
+   [
+    0.4,
+    0.75
+   ],
+   [
+    0.4,
+    1.0
+   ],
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    0.25
+   ],
+   [
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.75
+   ],
+   [
+    0.5,
+    1.0
+   ],
+   [
+    0.6,
+    0.25
+   ],
+   [
+    0.6,
+    0.5
+   ],
+   [
+    0.6,
+    0.75
+   ],
+   [
+    0.7,
+    0.25
+   ],
+   [
+    0.7,
+    0.5
+   ],
+   [
+    0.7,
+    0.75
+   ],
+   [
+    0.78,
+    0.5
+   ]
+  ],
+  "name": "plan",
+  "windows": {
+   "BINANCE": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59
+   ],
+   "KRAKEN": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59
+   ]
+  }
+ },
+ "holdmin_readings": {
+  "app_cap": "N*_app(b; s, V, k) from the runs at caps 1, 2, 4, 8 and none only, rule B's test at each, the smallest passing with every looser one passing; 'more than 8' otherwise; MISSING on a failed run",
+  "app_rule_labels": "The robust default is labelled 'MEETS THE FEE LIMIT AT MEASURED AND DOUBLED COSTS'; with neither, 0.50 is reported with N_G(0.50) (no cap when 'more than 8', as HMC's headline) and its median fees",
+  "app_rule_missing": "A bracket is MISSING when an offered band's N_G(b) is MISSING or the chain of 9.3 reaches a MISSING acceptability",
+  "below_min": "Closes below the minimum are listed in 1 .. n-2, as HMC's held (a decision at the last close is never sent); a close is listed whether or not a wait runs, and never also in held",
+  "check_min": "The minimum check replays every close from seen_value and seen_weights: each order's reason, in-wait flag, sent, kept and forced coins and nominal targets, each held and each below-minimum close, and every close with none of them, against the rule; plus holdmix.check_path's counting when a first buy was sent (with none, no order at all)",
+  "descriptions": "The other first-buy reading at 5,000 USD 1x (its only runs); the limit readings by decide_source_min; rule B by year and on the non-overlapping windows at 5,000 USD 1x (the headline setting)",
+  "fee_headroom": "FEE_MAX over the highest median customer fees at 1x across the bracket's (source, wallet size); inf when that is 0",
+  "first_buy": "At close 0 a kept coin stays in USDC (its nominal target the weight 0 the step was handed); no order when no coin is sent (so targets with no coin above 0 make no first buy, where hold_mix lists an empty one: the identity holds for targets with a coin above 0, as every grid mix). The first buy's nominal targets are not passed through check_targets (a coin left in USDC only adds cash)",
+  "forced": "When a band or reset order's nominal targets fail portfolio.check_targets (limits and headroom h as the params give them), the order is the full target vector and attrs['order_forced'] marks the coins that would have been kept",
+  "label_order": "12.5's first run of a maximum: Kraken before Binance, wallet size rising, 1x before 2x, rolling before full, window k rising, no reset before yearly, then band rising and cap in 1, 2, 4, 8, none order",
+  "measures": "min_metrics: kept and sent swaps of band and reset orders (counts; kept USD the nominal u); partial rebalances; the held-back share kept / (kept + sent) (NaN without such a swap); closes below the minimum (and a year, 365 / span); kept coins of the first buy apart; fills under the minimum: fill-log legs of first, band and reset orders that were not forced whose USD at the open is under m; limit-fix legs under m and forced legs, each with their count, fill-log USD, customer fees (leg cost - gas) and gas, in USD a year",
+  "nominal_swap": "u_a = abs(T_a - w_a) * V at close t, from the (w, V) the engine hands the step (seen_weights, seen_value); big enough when u_a >= m (inclusive). Sent: T_a > 0 and u_a >= m and u_a > 0; kept: T_a > 0 and 0 < u_a < m; neither otherwise (keeps its target T_a)",
+  "order_form": "An order with no kept coin is the target vector itself (the same tuple hold_mix returns), so with no coin kept the run is holdmix.hold_mix's bit for bit; with a kept coin it is keep.Keep(nominal targets, kept marks)",
+  "reset_some_coin": "Step 4's 'some coin's u_a >= m' is read over both coins: with m > 0 only a coin with T > 0 can reach it, with m = 0 every coin does, so a reset with m = 0 is HMC's",
+  "rule_D": "robust_min: N*_rob(b; V) the largest over both sources and both cost levels at V; b*_rob(V) the narrowest band acceptable at (b, N*_rob(b; V)) on both sources and cost levels, every wider band too; the app default the widest over V (HMC); the headline cap N*_rob(band; 5,000 USD); outcome and N_up from rule C at 5,000 USD 1x; the value tests with I and C at 5,000 USD at their own cost level; the top-level CONFLICT and the default under the limit on the app default with N*_rob(.; 5,000 USD), as HMC, and CONFLICT per V reported apart; N* compared per V (moved_by_book for V other than 5,000 USD); a moved N* names 'BINANCE' when either Binance cost level's own N* differs and 'KRAKEN 2x' when Kraken's 2x does",
+  "settings": "Rules B, A and C at (s, V, k) are holdmix.decide_source on that setting's rows relabelled as 5,000 USD 1x (at_setting); rule C's gas percentages are recomputed over V"
+ },
+ "min_swap_usd": 10.0,
+ "nautilus_files": {
+  "lab/costs/__init__.py": "5b2862871260495c99033f0b4aa2f7639f42ed68326b02ce7008e4c1a4bcf27e",
+  "lab/costs/fees.py": "1758cd88c5b3f988a9635f019568c57acd54f22f78f3aa935ee3805868c87f03",
+  "lab/runner/nautilus.py": "b8025724cbea01332257f3ad13f7b4acc414bb4f1bfb73fea97a6dd346af5f6d",
+  "lab/runner/nautilus_dollars.py": "3cd64eb1743fa1cbe890bd2a5b84a27deea54fd621878913ed7dd427067b3ccf",
+  "lab/runner/nautilus_keep.py": "fee11ded1a4b18f0167fbddb87fdb39f77100e1d3803ccde5e8bb2aec78f2823",
+  "lab/runner/nautilus_portfolio.py": "8c8021036ae210b0f882ba21dee41cab91b9eed9dbc8f62dd7e40d3d746f1689"
+ },
+ "out_dir": "/home/user/osprey/results/hold-mix-fees/nautilus",
+ "pinned_files": [
+  "config/costs.yaml",
+  "config/risk_levels.yaml",
+  "config/splits.yaml",
+  "lab/config.py",
+  "lab/data/catalog.py",
+  "lab/data/external.py",
+  "lab/data/panel.py",
+  "lab/runner/dollars.py",
+  "lab/runner/holdmin.py",
+  "lab/runner/holdmix.py",
+  "lab/runner/interface.py",
+  "lab/runner/keep.py",
+  "lab/runner/portfolio.py",
+  "lab/runner/reference.py",
+  "lab/runner/steady.py",
+  "lab/validation/__init__.py",
+  "lab/validation/montecarlo.py",
+  "lab/validation/splits.py",
+  "lab/validation/stats.py",
+  "research/hold-mix-fees/run.py"
+ ],
+ "platform": {
+  "python": "3.13.18",
+  "start_method": "spawn",
+  "sys_platform": "linux",
+  "system": "Linux"
+ },
+ "readings": {
+  "app_rule": "Item 1 and 12.4: run.py's app_rule_block (holdmin.app_rule and the boom-year label) on the rerun's runs, with L as read and BTC's yearly returns of the rerun's panels. N_G(b) is shown with its number, plus '(above the L the app sets on its own)' when above L; 'more than 8' as such. 12.4 compares each bracket's default (band, cap, label) and its boom label with the reported run's decision.json; not comparable when that file holds no app rule (a dry run 0's grid). MISSING inputs give MISSING, never filled from the reported run.",
+  "checks": "On every Nautilus run: holdmin.check_min (it replays every close from seen_value and seen_weights, as the step saw them, and runs holdmix.check_path), keep.check_keep, keep.check_book at nautilus.TOL plus the run's largest unit_step_bound, holdmix.check_path again through path_metrics, and every booked fee within 1e-9 USD of usd * rate(usd) + gas (12.2, #107).",
+  "compare": "12.2's match rule. Equal: the decisions at every close 0 .. n-2 (each order's close, reason, in-wait flag, kept and forced coins; the held closes; the closes below the minimum), the swap log's (bar, coin) legs, kept_swaps and sent_swaps, and D_out, the in-band share, the longest spell out, the rebalance counts (all, band, limit, reset) and max_in_30d. Within 1e-6: each swap's USD at the fill over the reference wallet's seen_value at its order's close, the smallest rebalance and first-buy swaps likewise, F, the worst day, the worst 7 days, the largest rebalance and first-buy swap and day's turnover as shares, the fees and gas a year in percentage points and d-bar (NaN on both sides counts as equal). Each row's return within 1e-9 plus unit_step_bound of the Nautilus run; each kept coin's re-cut (signed USD, nautilus_keep's) against the reference's pro-rata share within nautilus.TOL plus unit_step_bound, over the reference wallet's value at the close before. The tolerances are inclusive.",
+  "labels": "12.5: holdmin.risk_labels on the rerun's runs with the budget as read (portfolio.risk_limits), the limit-only falls from the reported run's limit-only runs (comparator limit-only).",
+  "list": "12.1's runs in this order: blocks by source (Kraken, Binance), then the rolling windows k rising, then the full run; in a block the mixes in holdmix.MIXES order, the bands 0.30 then 0.50, the caps 1, 2, 4, 8, none, the resets none then 365 (full runs only), the wallets rising, 1x before 2x. Each pair's run id is the reported run's (run.py's run_id: comparator grid, the lab's reading, m 10).",
+  "match": "Met: every pair of the list logged once, none failed, and each inside the rule or a standing gap. A failed pair is neither.",
+  "mc_fall": "montecarlo.block_bootstrap_drawdowns on the Nautilus run's returns of rows 1 .. n-1, mean_block 20, n_sims 1000, seed 0; the fall is -numpy.percentile(dd, 5). Kraken 1x 5,000 USD rolling pairs only.",
+  "measures": "A Nautilus run's measures (12.2, #107): path_metrics on a copy whose weight columns are seen_weights (as the rule saw them: its band and limit tests read them); trade_sizes from the swap log, which holds no re-cut (nautilus_keep's fills; the turnover column's re-cut part is a unit step at most); money_metrics on a copy whose fill log's fees are the cost model's and whose cost column is rebuilt from them over each leg's V_open (usd / |weight change|), so its bit-level identities hold by construction; then the fee measures are Nautilus's own bookings: fees_pct_per_year and gas_pct_per_year row by row as cost[t] * (C_t - n_t gas) / C_t and cost[t] * n_t gas / C_t over the legs of rows >= 2 (C_t the commissions booked on row t, n_t its legs, cost[t] Nautilus's cost column), fees_usd_per_year from the booked commissions less gas, first_cost_pct = 100 cost[1], first_cost_usd the booked commissions of row 1. min_metrics reads the swap log, whose cost is the booked commission. F, the falls, the counts and the closeness numbers are Nautilus's own returns and weights. The reference run's measures are run.py's (path_metrics on the result itself).",
+  "nautilus": "nautilus_keep.run(holdmin.hold_mix_min, ...). A ConsistencyError or NautilusRunError it raises, or any failure of its checks or measures, is stop rule 5; any other exception is a failed pair (logged with its traceback, counted, the numbers it feeds MISSING: 12.6 (f)).",
+  "outputs": "runs.csv.gz: every column, floats at %.17g, gzip level 9 with mtime 0; above 45,000,000 bytes the tracked copy holds the 1x rows and the summary records the full table's rows, bytes and SHA-256.",
+  "pools": "12.3's pools are the rerun's pairs that completed; a pool with a failed pair gives MISSING (None) for every number it feeds (12.6 (f)). A maximum's or minimum's run is the first in the pool's order: Kraken before Binance, wallet rising, 1x before 2x, rolling before full, window k rising, no reset before 365. Item 2: medians over Kraken 1x rolling (Binance 1x and Kraken 2x next to them) of rebalances_per_30d, fees_pct_per_year, gas_pct_per_year, dist_mean and out_days_per_year, per offered band, cap and wallet; the held-back share sum(kept_swaps) / sum(kept_swaps + sent_swaps) on the same Kraken 1x runs. Item 3: the largest -max_drawdown over the setting's rolling and full runs (both resets), both sources, the four wallets, both costs, and at 1x only. Item 4: the lowest worst_day over the full runs; next to it the reported run's limit-only full runs of the mix at the four wallets (reference engine, a description). Item 5: per crypto share and bracket, at the bracket's default (its reported band and cap when no band met the conditions), the largest max_in_30d over the share's mixes, the bracket's wallets, both sources, both costs, rolling and full. Item 6: per offered setting and share, the largest max_leg_pct, max_day_turnover_pct, first_max_leg_pct and first_turnover_pct (as shares) over every run; per wallet the smallest min_swap_brf_usd, min_swap_limit_usd and min_swap_forced_usd. Item 7: medians of gas_usd_per_year over Kraken 1x rolling, Kraken 2x next. Item 8: per mix and setting, the median and largest mc_fall over the Kraken 1x 5,000 USD rolling windows.",
+  "reference": "The fresh reference run is holdmin.hold_mix_min on the rerun's commit with run.py's per-run checks (check_min, check_keep; no book). Its path_hash, max_drawdown and fees_pct_per_year must equal the reported run's bit for bit; a difference, or a reference run that raises, is stop rule 5.",
+  "reported_run": "The reported run is the last real run.py run whose start line is in run.py's RUNLOG, and it must have ended 'complete'; --run0-dir must be its folder. Every run of the list must be in its runs.parquet once, status ok: a failed one has no path_hash, F or fees to reproduce (12.2), so the rerun refuses and that run needs an amendment run of run 0 first. Its start.json, runs.parquet and decision.json SHA-256 go in the start record and are checked again at the end (12.6 (g)). Every lab/ and config/ file of its file_hashes, and research/hold-mix-fees/run.py (L5: the rerun reads its Steady settings, panel checks, runs and 12.4's comparison), must have the SHA-256 recorded there, else the rerun refuses (12.6 (c)).",
+  "reruns": "--rerun k (1 or 2) needs a '- **N1 rerun k' item in section 14's amendments list (real) and rerun k - 1's RUNLOG start line; reruns are never resumed.",
+  "shows": "app.may_show is True only when the match rule is met and 12.4's defaults equal the reported run's (or are not comparable on a dry run); otherwise the lead triages first (12.2, 12.4).",
+  "swap_sizes": "12.3 item 6's smallest swaps per run, from the swap log (no re-cut): min_swap_brf_usd the smallest leg of a first, band or reset order that was not forced, min_swap_limit_usd of a limit order, min_swap_forced_usd a forced coin's leg (holdmin.min_metrics' kinds); NaN without such a leg.",
+  "time": "The projection: on run.py's 2,190-row synthetic timing panel and its first 365 rows, mixes (0.5, 0.5) and (0.78, 0.5) at band 0.30, cap 2, 500 and 50,000 USD, 1x: the median seconds of one pair (the reference run with its checks and measures, the Nautilus run with its checks and measures, the comparison) over the repetitions, the slowest case at each length; times 241,920 (365 rows) and 8,640 (full), plus one reshuffled fall for each of the 16,200 Kraken 1x 5,000 USD rolling pairs. One Nautilus run warms the engine first.",
+  "triage": "With decisions that differ, t is the first close where they do and nothing after it is compared. (a) rows 0 .. t: each return within 1e-9 plus unit_step_bound; the legs filled on bars <= t the same (bar, coin) with each USD within 1e-6 of the reference's seen_value at its order's close; the kept re-cuts on bars <= t within nautilus.TOL plus unit_step_bound. (b) a fresh holdmin.HoldMinStep fed Nautilus's seen_weights and seen_value at closes 0 .. t decides at t as Nautilus did. (c) at t, the step's tests on each engine's own seen (w, V): for each coin a the minimum (u_a >= m) and u_a > 0, u_a = |T_a - w_a| V, bound V x 5e-13 + |T_a - w_a| x |dV|; the band (|w_a - T_a| > b T_a), the coin limit (w_a > max_coin + LIMIT_TOL) and check_targets with coin a kept (w_a > max_coin - h + LIMIT_TOL; w_a + T_other > 1 - min_cash - h + LIMIT_TOL), bound 5e-13 + |dw_a|; the cash limit (w_BTC + w_ETH > 1 - min_cash + LIMIT_TOL), bound 1e-12 + |d(w_BTC + w_ETH)| (two rounded weights). (c) holds when at least one test differs between the engines and every one that differs lies within its bound of its line on both engines and, for a band or limit test (L4), the engines' weight difference at t (|dw_a| of the coin it reads; the larger of the two coins' for the cash limit) is within TOL (1e-9) plus the Nautilus run's unit_step_bound at row t. A gap stands when (a), (b) and (c) hold. A pair outside the rule whose decisions are equal cannot stand (there is no deciding input)."
+ },
+ "reported_run": {
+  "commit": "cd4787ea995e9e95c4f3290ce5702403573e4641",
+  "config_hash": "5b222f70078929513b5b24976305516b9cf918d891e18f1548e186bc39698d5e",
+  "dir": "/home/user/osprey/results/hold-mix-fees/run0",
+  "run": 0,
+  "sha256": {
+   "decision.json": "4637af0f2d9ffe1ee12e021e34c781d4d382404c816fa5d6eb7c510c19386319",
+   "runs.parquet": "1535c3381ecdc5035ca0993ab60764a95688356f298940c5d0d768e51481b514",
+   "start.json": "0a7f20f3f63f26f576be1e07cc6abe7a8f7c313750c60d13d339ef51dd3d3e19"
+  }
+ },
+ "rerun": 0,
+ "risk_levels_sha256": "6f89f925126ee75249ce1d91bac57a68e08b728e5fec1d38a203b60d2208995e",
+ "script": "nautilus_rerun.py",
+ "snapshot": {
+  "bars_content_sha256": "c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9",
+  "snapshot_id": "6914f1d7a5c206c8"
+ },
+ "steady": {
+  "app_limit": 2,
+  "as_section_13": true,
+  "budget": 0.35,
+  "choices": [
+   1,
+   2,
+   4,
+   8,
+   "none"
+  ],
+  "differs": {},
+  "limit": 2,
+  "max_coin": 0.6,
+  "min_cash": 0.2
+ },
+ "study": "hold-mix-fees",
+ "synthetic_seed": null,
+ "timing": {
+  "cases": [
+   {
+    "book": 500.0,
+    "mix": [
+     0.5,
+     0.5
+    ],
+    "rows": 365,
+    "seconds": 0.033284071996604325
+   },
+   {
+    "book": 500.0,
+    "mix": [
+     0.5,
+     0.5
+    ],
+    "rows": 2190,
+    "seconds": 0.10479857899917988
+   },
+   {
+    "book": 50000.0,
+    "mix": [
+     0.5,
+     0.5
+    ],
+    "rows": 365,
+    "seconds": 0.03174533300261828
+   },
+   {
+    "book": 50000.0,
+    "mix": [
+     0.5,
+     0.5
+    ],
+    "rows": 2190,
+    "seconds": 0.10559639699931722
+   },
+   {
+    "book": 500.0,
+    "mix": [
+     0.78,
+     0.5
+    ],
+    "rows": 365,
+    "seconds": 0.032709365001210244
+   },
+   {
+    "book": 500.0,
+    "mix": [
+     0.78,
+     0.5
+    ],
+    "rows": 2190,
+    "seconds": 0.11385095700097736
+   },
+   {
+    "book": 50000.0,
+    "mix": [
+     0.78,
+     0.5
+    ],
+    "rows": 365,
+    "seconds": 0.041033629000594374
+   },
+   {
+    "book": 50000.0,
+    "mix": [
+     0.78,
+     0.5
+    ],
+    "rows": 2190,
+    "seconds": 0.11385400699873571
+   }
+  ],
+  "counts": {
+   "full": 8640,
+   "mc_falls": 16200,
+   "rolling": 241920,
+   "total": 250560,
+   "windows": 112
+  },
+  "cpu_minutes": 188.8763149734841,
+  "limit_cpu_minutes": 480.0,
+  "python": "3.13.18",
+  "reps": 3,
+  "seconds_per_mc_fall": 0.026050910500998725,
+  "seconds_per_pair": {
+   "2190": 0.11385400699873571,
+   "365": 0.041033629000594374
+  },
+  "wall_minutes_on_4_workers": 47.21907874337103
+ },
+ "tracked_copies_dir": "/home/user/osprey/research/hold-mix-fees/nautilus",
+ "utc": "2026-12-14T12:05:05.893068+00:00",
+ "workers": 4
+}
