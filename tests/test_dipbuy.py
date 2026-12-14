@@ -869,10 +869,14 @@ def test_a_dip_run_that_never_triggers_is_hold_bit_for_bit(seed, s0, f):
     assert list(dip.attrs["reasons"]) == list(hold.attrs["reasons"])
 
 
+@example(seed=4_159_030_553, setting=DB.Setting(Y=0.1, Z=0.05, X=0.1, M=0.25), s0=0.0)  # #92
 @given(seed=st.integers(0, 2**32 - 1), setting=st.sampled_from(DB.SETTINGS), s0=st.sampled_from([0.0, 0.3]))
 def test_when_the_ladder_buys_does_not_depend_on_costs_or_the_wallet_size(seed, setting, s0):
     """The triggers, crossings and re-arms (events_hash) are equal at zero cost, 1x, 2x and five wallet sizes; with
-    a ladder that never nears a limit (M 0.25 from an all-USDC start) the orders and reasons are equal too."""
+    M 0.25 from an all-USDC start the orders and reasons are equal too, up to the first limit fix of any run. Ladders
+    re-arm, so their buys can add up to a limit, and a limit fix is judged on weights the costs move by a hair, so it
+    can fall a close apart (#72 (a), #92): every run's orders before it are equal, and every run that has one has its
+    first limit fix within one close of the others'."""
     panel = random_panel(400, seed, (0.05, 0.06))
     sig = DB.dip_signal(panel, 0.5)
     p = params(setting=setting, s0=s0)
@@ -887,7 +891,20 @@ def test_when_the_ladder_buys_does_not_depend_on_costs_or_the_wallet_size(seed, 
     ]
     assert len({DB.events_hash(r) for r in runs}) == 1
     if s0 == 0.0 and setting.M == 0.25:
-        assert len({DB.orders_hash(r) for r in runs}) == 1
+        firsts = [
+            next((int(t) for t, why in zip(r.attrs["orders"], r.attrs["reasons"], strict=True) if why == "limit"), None)
+            for r in runs
+        ]
+        if all(f is None for f in firsts):
+            assert len({DB.orders_hash(r) for r in runs}) == 1
+        else:
+            cut = min(f for f in firsts if f is not None)
+            assert all(f is not None and f <= cut + 1 for f in firsts), firsts
+            before = {
+                tuple((int(t), why) for t, why in zip(r.attrs["orders"], r.attrs["reasons"], strict=True) if t < cut)
+                for r in runs
+            }
+            assert len(before) == 1
 
 
 # ------------------------------------------------------------------------------------------------ the one-pass engine and accounting

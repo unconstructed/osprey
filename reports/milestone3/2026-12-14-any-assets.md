@@ -44,7 +44,8 @@ Tier runs (4 cores):
 | `ad2927d` (step 1) | 3262 passed, 100% branch, 2519 s | 3244 passed, 973 s |
 | `17f9062` (step 2) | 3319 passed, 100% branch, 2101 s | 3301 passed, 810 s |
 | `d6402cb` (step 3) | 3412 passed, 4 skipped, 100% branch (10399 statements, 3024 branches), 2195 s | 3394 passed, 4 skipped, 853 s |
-| `ef61613` (step 4) | FULL4 | DEEP4 |
+| `ef61613` (step 4) | 3418 passed, 100% branch (10404 statements, 3024 branches), 2429 s | 1 failed, 3399 passed, 1059 s: bug #92, a test bug there before this work |
+| FINALC (the #92 fix) | FULL5 | DEEP5 |
 
 The 4 skips at step 3 were the contract's fill-log check, which the mix entries did not feed; step 4 closes that.
 
