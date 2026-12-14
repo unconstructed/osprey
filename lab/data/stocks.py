@@ -10,8 +10,8 @@ Build (``uv run python -m lab.data.stocks``):
    ``.`` or empty (holidays) is dropped and counted.
 3. **Check** (:func:`quality`): dates strictly increasing, no Sundays, Saturdays only before 1953 (counted), gaps listed, returns outside
    :data:`RET_FLAG` flagged (not dropped), negative T-bill returns counted.
-4. **Store** through the validate window's last day only (``config/splits_stocks.yaml``; the test window is never
-   written): ``data/catalog_stocks/`` with ``french_daily.parquet`` (``mkt``, ``rf``, ``mkt_rf`` as fractions),
+4. **Store** from the first window's start through the validate window's last day only (``config/splits_stocks.yaml``;
+   the test window is never written; since 2026-12-14 the first window starts 1976-01-01, owner): ``data/catalog_stocks/`` with ``french_daily.parquet`` (``mkt``, ``rf``, ``mkt_rf`` as fractions),
    ``fred_<SERIES>.parquet`` (``yield_pct``), the close-only bars ``bars/MKT.parquet`` and ``bars/TBILL.parquet``
    (open = high = low = close: a total-return index from 100, volume 0) and ``SNAPSHOT.json`` (raw hashes, rows,
    dates, drops, the content hash of every stored file and the snapshot id). An existing catalog is never overwritten.
@@ -258,6 +258,7 @@ def build(
         raise FileExistsError(f"{catalog_dir} exists: a catalog is never overwritten")
     cut = stock_cut(config_dir)
     last_day = (cut - pd.Timedelta(days=1)).tz_localize(None)
+    first_day = min(w[0] for w in splits_stocks(config_dir).values()).tz_localize(None)
     own = client is None
     client = client or httpx.Client(headers={"User-Agent": sources.USER_AGENT}, timeout=sources.TIMEOUT)
     try:
@@ -281,17 +282,18 @@ def build(
     stored, checks = {}, {}
     for name, (frame, drops, ret_cols) in tables.items():
         full_last = str(frame.index[-1].date())
-        kept = frame.loc[frame.index <= last_day]
+        kept = frame.loc[(frame.index >= first_day) & (frame.index <= last_day)]
         if len(kept) < 2:
             raise StockDataError(f"{name}: fewer than 2 rows before the test window")
         checks[name] = quality(kept, ret_cols) | drops | {
-            "rows_after_cut_not_stored": int((frame.index > last_day).sum()), "source_last": full_last
+            "rows_after_cut_not_stored": int((frame.index > last_day).sum()), "source_last": full_last,
+            "rows_before_start_not_stored": int((frame.index < first_day).sum()),
         }
         out = kept.copy()
         out.index = close_times(pd.DatetimeIndex(kept.index))
         stored[f"{name}.parquet"] = _store(out, catalog_dir / f"{name}.parquet")
     for asset, col in zip(BARS, ("mkt", "rf"), strict=True):
-        bars = index_bars(french.loc[french.index <= last_day, col])
+        bars = index_bars(french.loc[(french.index >= first_day) & (french.index <= last_day), col])
         stored[f"bars/{asset}.parquet"] = _store(bars, catalog_dir / "bars" / f"{asset}.parquet")
 
     content = hashlib.sha256(

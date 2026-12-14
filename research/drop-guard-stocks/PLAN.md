@@ -1,7 +1,8 @@
 # drop-guard-stocks (study S2): pre-registration
 
-**Status: DRAFT, not frozen (2026-12-14).** Written before any return of this study was computed. It freezes when
-the owner answers section 13 and the answers are written in as a dated amendment. Author: quant-researcher role
+**Status: FROZEN 2026-12-14** after the owner's answers to section 13 ("Yes to both";
+[reports/director/2026-12-14-owner-answers-drop-guard-stocks.md](../../reports/director/2026-12-14-owner-answers-drop-guard-stocks.md),
+amendments M1 and M2 in section 14). Written before any return of this study was computed. Author: quant-researcher role
 (the lead session, directly, to save tokens). Phase 0: [docs/stocks/phase-0.md](../../docs/stocks/phase-0.md),
 section 8, S2.
 
@@ -88,3 +89,27 @@ kept these years for S2). Test window: opened once by backtest-auditor, only on 
    stays as it ran, marked as made before the correction.
 2. **Drop guard alone.** Test the drop guard on its own here, and leave "drop guard on top of the trend switch" to
    S3 (the Osprey mixes)? *Recommended: yes,* since a combined rule would need more than 4 settings.
+
+## 14. Amendments and details pinned before the freeze
+
+- **M1 (2026-12-14, owner).** Q1 yes: data from 1976 on (snapshot `d5c95c2ed84803df`); search on every close
+  1976-01-02 .. 2014-12-31, walk-forward test blocks 1993-97, 1998-2002, 2003-07, 2008-12 and 2013-14 (5 folds,
+  each searching from 1976 to its block's start). Q2 yes: the drop guard alone.
+- **M2 (2026-12-14, before the freeze; no return computed).** Details pinned:
+  1. **The value the guard watches** is the mix's value before costs, chained at each close from the weights the
+     engine reports at the previous close and the two assets' close-to-close returns (V_t = V_{t-1} (1 + sum_a
+     w_a,t-1 r_a,t), V_0 = 1). Costs are a few basis points a trade, far below a 5-25% trigger, and this keeps the
+     decision a plain function of what both engines report, so NautilusTrader runs the same decision. The panel
+     must be close-only (open = close), as the French bars are.
+  2. **Order of a close's checks:** H_t = max(H, V_t) while "in", then the sale test; while "out", the buy-back test
+     at month-end check closes only; H is set to V_t at a buy-back close. A sale and a buy-back cannot fall on one
+     close. Then month-end drift (more than 5 points off the target) as S1. Close 0 orders the plain mix.
+  3. **Search:** N = 200 trials per study (S1's A1 timing: a full run under 0.4 s), seeds 0 and 7, warmup 400 closes,
+     the final study on 1976-2014 (seed 99,000). Objective, B1-B4, G1-G8, PBO, plateau, regimes (reported), MC, the
+     strict DSR and the after-tax estimate as S1's M2. B3 offsets at least 252 rows from either end, 1,000 draws.
+  4. **G1's falls** inside S's span: 2000-01-01 .. 2002-12-31 and 2007-07-01 .. 2009-06-30 (phase 0). Reported: 1987
+     (1987-07-01 .. 1987-12-31) with theta_final over the search years (in-sample).
+  5. **G5** counts a buy-back re-sold within 30 days, as S1.
+  6. **w = 0.6** reuses the fold settings, reported.
+  7. **Stops** as S1 (a bar after 2014-12-31 before the validate look, Nautilus vs reference above 1e-9, a hashed
+     file changing). The run is `research/drop-guard-stocks/run.py`, results in `results/drop-guard-stocks/`.

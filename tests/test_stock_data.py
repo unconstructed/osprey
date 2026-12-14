@@ -52,7 +52,7 @@ def fred_csv(series: str, rows: list[str]) -> bytes:
 
 
 FRED_ROWS = ["1962-01-02,4.06", "1962-01-03,.", "1962-01-04,", "1962-01-05,4.10,9", "1962-01-08,x",
-             "2019-12-31,1.92", "2020-01-02,1.88"]
+             "2019-12-30,1.90", "2019-12-31,1.92", "2020-01-02,1.88"]
 
 
 def server(fail: dict | None = None):
@@ -71,6 +71,18 @@ def server(fail: dict | None = None):
 
 
 NOW = lambda: datetime(2026, 12, 14, tzinfo=UTC)  # noqa: E731
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    """A config with the 1926 start the fake files need (the real one starts 1976 since 2026-12-14)."""
+    d = tmp_path / "config"
+    d.mkdir()
+    (d / "splits_stocks.yaml").write_text(
+        "deep: {start: 1926-07-01, end: 1992-12-31}\ntrain: {start: 1993-01-01, end: 2014-12-31}\n"
+        "validate: {start: 2015-01-01, end: 2019-12-31}\ntest: {start: 2020-01-01, end: latest}\n"
+    )
+    return d
 
 
 def test_parse_french_by_hand():
@@ -103,7 +115,7 @@ def test_parse_french_refuses(raw, message):
 def test_parse_fred_by_hand_and_refusals():
     frame, drops = stocks.parse_fred(fred_csv("DGS10", FRED_ROWS), "DGS10")
     assert drops == {"dropped_missing": 2, "dropped_bad": 2}
-    assert frame["yield_pct"].tolist() == [4.06, 1.92, 1.88]
+    assert frame["yield_pct"].tolist() == [4.06, 1.90, 1.92, 1.88]
     with pytest.raises(stocks.StockDataError, match="header"):
         stocks.parse_fred(fred_csv("DGS5", FRED_ROWS), "DGS10")
     with pytest.raises(stocks.StockDataError, match="header"):
@@ -199,9 +211,9 @@ def test_check_url_and_fetch():
         stocks.MAX_BYTES = old
 
 
-def test_build_stores_nothing_from_the_test_window(tmp_path):
+def test_build_stores_nothing_from_the_test_window(tmp_path, cfg):
     client, calls = server()
-    snap = stocks.build(tmp_path / "raw", tmp_path / "cat", client=client, now=NOW)
+    snap = stocks.build(tmp_path / "raw", tmp_path / "cat", client=client, now=NOW, config_dir=cfg)
     assert calls[0] == stocks.FRENCH_URL and len(calls) == 1 + len(stocks.FRED_SERIES)
     cut = pd.Timestamp("2020-01-01", tz="UTC")
     assert snap["cut"] == str(cut)
@@ -210,7 +222,7 @@ def test_build_stores_nothing_from_the_test_window(tmp_path):
         assert frame.index[-1] < cut
     french = snap["checks"]["french_daily"]
     assert french["rows"] == 6 and french["rows_after_cut_not_stored"] == 1 and french["source_last"] == "2020-01-02"
-    assert snap["checks"]["fred_DTB3"]["rows"] == 2
+    assert snap["checks"]["fred_DTB3"]["rows"] == 3
     # raw files and their hashes
     for name, entry in snap["raw"].items():
         assert sources.sha256_file(tmp_path / "raw" / name) == entry["sha256"]
@@ -228,10 +240,10 @@ def test_build_stores_nothing_from_the_test_window(tmp_path):
     tbill = stocks.load_stock_bars("TBILL", "2020-01-01", tmp_path / "cat")
     np.testing.assert_allclose(tbill["close"].iloc[-1], 100 * 1.0001**4 * 1.0002**2, rtol=1e-12)
     with pytest.raises(FileExistsError):
-        stocks.build(tmp_path / "raw", tmp_path / "cat", client=server()[0], now=NOW)
+        stocks.build(tmp_path / "raw", tmp_path / "cat", client=server()[0], now=NOW, config_dir=cfg)
 
 
-def test_build_refuses_too_little_data_and_closes_its_own_client(tmp_path, monkeypatch):
+def test_build_refuses_too_little_data_and_closes_its_own_client(tmp_path, monkeypatch, cfg):
     lines = [",Mkt-RF,SMB,HML,RF", "20191231, 1, 0, 0, 0", "20200102, 1, 0, 0, 0"]
     monkeypatch.setattr(stocks, "FRENCH_URL", stocks.FRENCH_URL)
 
@@ -249,17 +261,17 @@ def test_build_refuses_too_little_data_and_closes_its_own_client(tmp_path, monke
 
     monkeypatch.setattr(stocks.httpx, "Client", lambda **kw: Own(transport=httpx.MockTransport(handler)))
     with pytest.raises(stocks.StockDataError, match="fewer than 2 rows"):
-        stocks.build(tmp_path / "raw", tmp_path / "cat", now=NOW)
+        stocks.build(tmp_path / "raw", tmp_path / "cat", now=NOW, config_dir=cfg)
     assert closed == [True]
 
 
-def built(tmp_path):
-    stocks.build(tmp_path / "raw", tmp_path / "cat", client=server()[0], now=NOW)
+def built(tmp_path, cfg):
+    stocks.build(tmp_path / "raw", tmp_path / "cat", client=server()[0], now=NOW, config_dir=cfg)
     return tmp_path / "cat"
 
 
-def test_loaders_refuse_the_test_window(tmp_path):
-    cat = built(tmp_path)
+def test_loaders_refuse_the_test_window(tmp_path, cfg):
+    cat = built(tmp_path, cfg)
     for bad in (None, "2020-01-02", pd.Timestamp("2020-01-01 00:00:01", tz="UTC"),
                 pd.Timestamp("2019-12-31 20:00", tz="America/New_York")):
         with pytest.raises(stocks.TestWindowError):
@@ -291,7 +303,7 @@ def test_the_cut_follows_config_dir(tmp_path):
     assert stocks.stock_cut(tmp_path) == pd.Timestamp("2000-07-01", tz="UTC")
     assert stocks.splits_stocks(tmp_path)["test"][1] is None
     real = stocks.splits_stocks()
-    assert real["deep"][0] == pd.Timestamp("1926-07-01", tz="UTC")
+    assert real["deep"][0] == pd.Timestamp("1976-01-01", tz="UTC")  # owner, 2026-12-14: the last 50 years
     assert real["train"] == (pd.Timestamp("1993-01-01", tz="UTC"), pd.Timestamp("2014-12-31", tz="UTC"))
     assert stocks.stock_cut() == pd.Timestamp("2020-01-01", tz="UTC")
 
@@ -304,7 +316,7 @@ def test_report_and_main(tmp_path, monkeypatch):
     report = next((tmp_path / "rep").glob("*-stocks-*.md")).read_text()
     assert snap["snapshot_id"] in report and "test-window rows are in the raw files" in report
     assert "- mkt 1926-07-03: " not in report
-    assert "| french_daily | 6 |" in report and "| fred_DGS10 | 2 |" in report
+    assert "| french_daily | 2 |" in report and "| fred_DGS10 | 2 |" in report  # the real config: 1976 on
     for rel in snap["stored"]:
         assert rel in report
     assert stocks.main(["--raw-dir", str(tmp_path / "r2"), "--catalog-dir", str(tmp_path / "c2"),
@@ -323,3 +335,13 @@ def test_report_lists_gaps_and_flagged_days():
     assert "- mkt 1987-10-19: -0.1741" in text
     assert "| t | 2 | a | b | 1 | 1 | 1 |" in text and "| u | 2 | a | b | 0 | 0 | 0 |" in text
     assert "## u:" not in text
+
+
+def test_the_real_config_stores_nothing_before_1976(tmp_path):
+    """Owner, 2026-12-14: the stock studies use 1976 on; the fake files' 1926 rows are counted, never stored."""
+    snap = stocks.build(tmp_path / "raw", tmp_path / "cat", client=server()[0], now=NOW)
+    french = snap["checks"]["french_daily"]
+    assert french["first"] == "1999-12-31" and french["rows_before_start_not_stored"] == 4
+    assert french["rows"] == 2
+    bars = stocks.load_stock_bars("MKT", "2020-01-01", tmp_path / "cat")
+    np.testing.assert_allclose(bars["close"], [100 * 1.0102, 100 * 1.0102 * 1.0031], rtol=1e-12)
