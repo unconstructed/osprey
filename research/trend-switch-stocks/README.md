@@ -5,3 +5,4 @@ gains from the big falls, after costs, better than a calmer plain mix and random
 
 - Plan: [PLAN.md](PLAN.md), frozen 2026-12-14, SHA-256 `c9efd7c391426325ee06199ae745053d61341becbf1b9349f383c3deabe54c5b`.
 - Validate-window looks used: 0. Test window: not opened (seen by the scouting look of 2026-12-14, PLAN section 2).
+- Run 0 crashed on an engine bug (TESTING.md #93, PLAN M3); run 1: **NOT A CANDIDATE** ([RESULTS.md](RESULTS.md)).
