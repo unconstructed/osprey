@@ -87,3 +87,11 @@ The lab's reading: for a band other than 30% or 50% the app shows no past number
 "This setting hasn't been tested. A tighter band trades more often and pays more in fees." No number from the
 practice simulator is shown for those bands (hard rule 3: numbers customers see come from NautilusTrader).
 Written into `docs/app/features.md`.
+
+Then, the same day: "we should be able to estimate the fees a band would cost and estimate the number of trades".
+The lab already had both for every tested band (5%, 10%, 15%, 20%, 30% and 50%, every cap and wallet size, measured
+costs, the 10 USD minimum) from hold-mix-fees run 0 on the practice simulator. The warning is replaced by those
+estimates, marked as estimates; no worst drop or label is shown for those bands. The lab's reading: this is an
+exception to hard rule 3 for these two numbers, which the owner's words ask for; the practice simulator matched
+NautilusTrader on all 250,560 runs of the 30% and 50% bands. Written into `docs/app/features.md`, with where each
+number comes from and the rule for a band between two tested ones (the next tighter band's numbers).
