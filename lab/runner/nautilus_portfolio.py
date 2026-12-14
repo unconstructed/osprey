@@ -120,7 +120,7 @@ def _instruments(assets: tuple[str, ...]) -> tuple[tuple[Currency, ...], tuple[I
             f"assets {list(assets)} give the currency codes {codes}: {clash} would not be unique (or is the cash "
             "currency's); rename the assets"
         )
-    coins = tuple(Currency(code, PRECISION, 0, f"lab {a}", CurrencyType.CRYPTO) for code, a in zip(codes, assets))
+    coins = tuple(Currency(code, PRECISION, 0, f"lab {a}", CurrencyType.CRYPTO) for code, a in zip(codes, assets, strict=True))
     return coins, tuple(InstrumentId(Symbol(f"{code}/USDX"), VENUE) for code in codes)
 
 
