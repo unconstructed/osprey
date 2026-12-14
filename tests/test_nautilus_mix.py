@@ -286,3 +286,45 @@ def test_the_side_tag_by_hand():
         model.get_commission(_Order([*tags, side_tag(True), side_tag(False)], OrderSide.BUY), 1, 1.0, a)
     with pytest.raises(ValueError, match="intended_sale= must be 0 or 1, got 'x'"):
         model.get_commission(_Order([*tags, "intended_sale=x"], OrderSide.BUY), 1, 1.0, a)
+
+
+# ------------------------------------------------------------------------------------------------ before 1970
+
+DAY = 86_400 * 10**9
+
+
+def test_the_engine_clock_by_hand():
+    """Nautilus keeps unsigned ns since 1970: a panel from before 1970 runs on a clock moved forward by the fewest whole
+    days that put its first close at or after 1970-01-01; gaps between closes are kept; a panel from 1970 on is
+    unchanged."""
+    late = pd.DatetimeIndex(["1970-01-01", "1970-01-02", "2024-06-28"], tz="UTC")
+    assert npf.engine_clock(late) == [int(t) for t in late.as_unit("ns").asi8]
+    one = pd.DatetimeIndex(["1969-12-31", "1970-01-01"], tz="UTC")
+    assert npf.engine_clock(one) == [0, DAY]  # exactly one day forward
+    noon = pd.DatetimeIndex(["1969-12-30 12:00", "1969-12-31 12:00", "1970-01-01 12:00"], tz="UTC")
+    assert npf.engine_clock(noon) == [DAY // 2, 3 * DAY // 2, 5 * DAY // 2]  # two days forward, not one and a half
+    old = pd.DatetimeIndex(["1926-07-01", "1926-07-02", "1926-07-06", "2024-12-31"], tz="UTC")
+    clock = npf.engine_clock(old)
+    ns = old.as_unit("ns").asi8
+    assert 0 <= clock[0] < DAY and (clock[0] - int(ns[0])) % DAY == 0
+    assert np.diff(clock).tolist() == np.diff(ns).tolist()
+
+
+def test_a_panel_from_1926_runs_and_equals_the_same_bars_dated_from_2000():
+    """Stock data reaches back to 1926 (runner plan, section 5): a panel crossing 1970 runs on Nautilus, agrees with
+    portfolio.py to TOL, and gives the same numbers bit for bit as the same bars dated from 2000."""
+    frames = {a: random_bars(400, 41 + i, 0.02, 0.005, 20.0 + 9 * i) for i, a in enumerate(NAMES[:3])}
+    old = pd.date_range("1969-06-01", periods=400, freq="D", tz="UTC", name="ts")  # crosses 1970-01-01
+    new = pd.date_range("2000-06-01", periods=400, freq="D", tz="UTC", name="ts")
+    p_old = pf.make_mix_panel({a: f.set_axis(old) for a, f in frames.items()}, snapshot_id="old")
+    p_new = pf.make_mix_panel({a: f.set_axis(new) for a, f in frames.items()}, snapshot_id="old")
+    params = {"targets": {"S00": 0.3, "S01": 0.3, "S02": 0.3}, "band": 0.02, "every": 1}
+    costs = COST_MODELS[0]
+    ref, nt = pf.rebalance_mix(params, p_old, costs), npf.run(pf.rebalance_mix, params, p_old, costs)
+    assert ref.attrs["n_trades"] >= 5
+    assert_parity(ref, nt, p_old)
+    nt_new = npf.run(pf.rebalance_mix, params, p_new, costs)
+    np.testing.assert_array_equal(nt.to_numpy(), nt_new.to_numpy())
+    assert list(nt.index) == list(old)
+    np.testing.assert_array_equal(nt.attrs["trade_returns"], nt_new.attrs["trade_returns"])
+    assert list(nt.attrs["fills"]["ts"]) == list(old[nt.attrs["fills"]["bar"].to_numpy()])

@@ -71,6 +71,21 @@ def _on_one_asset(rule, rule_params, bars, costs, on_nautilus: bool) -> pd.DataF
             trips.append(1.0)
         trips[-1] *= 1.0 + result.attrs["trade_returns"][i]
     out.attrs = {"trade_returns": np.asarray(trips, dtype=float) - 1.0, "n_trades": result.attrs["n_trades"]}
+    # The engine's fill log in the contract's shape (one asset: one leg per fill). The leg's cost is in USD; as a
+    # share of the book it is cost / V_open, with V_open = usd / |weight change| read back from the same leg.
+    fills = result.attrs["fills"]
+    change = (fills["weight_after"] - fills["weight_before"]).abs().to_numpy()
+    out.attrs["trades"] = pd.DataFrame(
+        {
+            "ts": bars.index[fills["bar"].to_numpy()],
+            "side": np.asarray(fills["side"].tolist(), dtype=str),  # the engine's sides, typed as reference.py's
+            "price": fills["price"].to_numpy(),
+            "turnover": change,
+            "cost": fills["cost"].to_numpy() * change / fills["usd"].to_numpy(),
+            "weight_before": fills["weight_before"].to_numpy(),
+            "weight_after": fills["weight_after"].to_numpy(),
+        }
+    )
     return out
 
 

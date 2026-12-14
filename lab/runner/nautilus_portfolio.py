@@ -309,6 +309,20 @@ def _quotes(opens, closes, index, iids) -> list[QuoteTick]:
     return ticks
 
 
+_DAY_NS = 86_400 * 10**9
+
+
+def engine_clock(index: pd.DatetimeIndex) -> list[int]:
+    """The panel's close times as the engine's clock, in ns. Nautilus keeps time as unsigned ns since 1970, so a
+    panel that starts before 1970 (stock data reaches back to 1926) runs on a clock moved forward by the fewest whole
+    days that put its first close at or after 1970-01-01. The engine reads time only to order the quotes (the
+    strategy matches each quote to its bar by this clock, and fees and fills never read a date); the result keeps
+    the panel's own index. A panel from 1970 on runs on its own times, unchanged."""
+    ns = [int(ts) for ts in index.as_unit("ns").asi8]
+    shift = -(ns[0] // _DAY_NS) * _DAY_NS if ns[0] < 0 else 0
+    return [t + shift for t in ns]
+
+
 def _engine(costs: Costs | StockCosts, assets, coins, iids) -> BacktestEngine:
     engine = BacktestEngine(
         BacktestEngineConfig(
@@ -345,7 +359,7 @@ def simulate(bars: pd.DataFrame, costs: Costs | StockCosts, decide) -> pd.DataFr
     coins, iids = _instruments(assets)
     opens = [bars[(a, "open")].to_numpy(dtype=float).tolist() for a in assets]
     closes = [bars[(a, "close")].to_numpy(dtype=float).tolist() for a in assets]
-    index = [int(ts) for ts in bars.index.as_unit("ns").asi8]
+    index = engine_clock(bars.index)
     engine = _engine(costs, assets, coins, iids)
     s = _Strategy(StrategyConfig()).setup(opens, closes, index, bars.index, decide, costs, assets, coins, iids)
     try:
