@@ -1,0 +1,23 @@
+# Owner OK: write Cash-first and Explorer into the settings file; redo protect-gains (2026-12-14, in chat)
+
+Asked: "Should I write Cash-first and Explorer into the risk settings file now (about 200,000 tokens), and then
+start 'protect my gains' (about 1-1.5 million tokens)?" The owner said: "yes do both".
+
+## 1. The two levels
+
+- `config/risk_levels.yaml` gains `cash_first` and `explorer`, from the owner's answers of 2026-11-25
+  (`reports/risk-officer/2026-11-25-new-risk-levels.md` section 7): Cash-first 90% cash floor, at most 5% per coin,
+  the lab's margin 1 point at this level (about 8% crypto), interim budget 25%; Explorer interim budget 90%, a
+  stop-loss required at Explorer only.
+- This goes ahead before the TESTING.md 5.4 mutation work that AGENTS.md said it waits for: the owner's "yes" lifts
+  that wait for these two entries.
+- Still open from that proposal (section 6, questions 3 and 5-8): the 10-point spacing between budgets, the caps for
+  tokens other than BTC and ETH, the hold-this-mix limit at Cash-first, the label rule, the Explorer vetting.
+
+## 2. protect-gains
+
+The owner was first told it would take about a day because NautilusTrader would need the sell-to-cash brake. A check
+the same day showed `nautilus_portfolio.run(protect.protect, ...)` already runs the brake (two busy synthetic runs:
+the same stops and orders as the reference, columns within 1.03e-11). The work is therefore: redo the study with the
+measured costs and the hold-this-mix default of 2026-12-14 (50% band, at most once a month), then rerun the app's
+numbers on NautilusTrader and audit them. Estimate given: about 1-1.5 million tokens.
