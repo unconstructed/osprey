@@ -43,3 +43,16 @@ million tokens to build and run (range 2.3-3.2 million), above the lead's 2.5 mi
 ahead with building and running it, at about 2.7 million tokens?" The owner answered:
 
 > yes go ahead
+
+## Later: the cheaper way to finish (2026-12-14, in chat)
+
+The build ran over its share of the estimate (the lead's rough count: about 1.5-2 million tokens on the build, plus about
+1 million on planning), and the lead offered two ways to finish: the full way (a separate write-up helper and a full
+audit, about 3 million for building and running) or a cheaper way (the lead writes RESULTS.md and NAUTILUS.md, and
+`backtest-auditor` checks the numbers the app will show rather than every run, about 2.6-2.8 million). The owner chose:
+
+> cheaper way
+
+The code review and its fixes, the full and deep tiers, run 0 and the NautilusTrader rerun stay as PLAN.md section 14
+orders them. The audit of section 12.7 still recomputes every app number and the decisions behind it from the logged
+runs; it does not re-derive every run.
