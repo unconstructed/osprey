@@ -8,7 +8,7 @@ This is where our trading strategies are built, simulated at scale, validated ag
 
 > [!IMPORTANT]
 > The starter code was merged into this repo on 2026-11-19 ([TESTING.md section 4a](TESTING.md#4a-merge-with-the-starter-code-2026-11-19)).
-> Milestone 1 (data) is done. Milestone 2 (costs and the Nautilus runner) was finished on 2026-11-25 ([report](reports/milestone2/2026-11-25.md)). Milestone 0 is open for TESTING.md 5.4 (mutation testing beyond `lab/validation/`) and 5.5 (the full demo rerun). Milestones 3 to 5 are not started.
+> Milestone 1 (data) is done. Milestone 2 (costs and the Nautilus runner) was finished on 2026-11-25 ([report](reports/milestone2/2026-11-25.md)). Milestone 0 is open for TESTING.md 5.4 (mutation testing beyond `lab/validation/`) and 5.5 (the full demo rerun). Milestone 3 is in progress: the multi-asset Nautilus runner is built (`lab/runner/nautilus_portfolio.py`), for any assets since 2026-12-14, with stock costs ([report](reports/milestone3/2026-12-14-any-assets.md)); the three launch strategies are still to build. Milestones 4 and 5 are not started.
 > Four scouting studies have run on the reference engine, in `research/`: dip-timing, rebalance-steady and trend-steady (each NO EDGE) and hold-mix-cap (defaults for the hold-this-mix tool). None is a NautilusTrader result, and no strategy is approved.
 > Live status: [dashboard/index.html](dashboard/index.html). Open it in a browser from your clone. GitHub shows the HTML source, not the page.
 
@@ -86,6 +86,7 @@ Then **start with [TESTING.md section 5](TESTING.md#5-open-work-in-order). It is
 | `lab/costs/` | Nautilus fee model for Base DEX trading (`fees.py`: pool + aggregator + size-based slippage + gas, from `config/costs.yaml`; slippage charged as a fee, so no fill model is needed) | Built (milestone 2, 2026-11-25) |
 | `lab/runner/nautilus.py` | `BacktestFn` on a NautilusTrader v2 `BacktestEngine` (one engine per run, disposed after use), running the reference rules' own decision code; passes the contract suite and the parity test; throughput in `scripts/nautilus_throughput.py` | Built (milestone 2, 2026-11-25); bars come from `lab.data.catalog.load_bars`. Single asset only: the multi-asset runner is milestone 3 |
 | MLflow logging | Each trial (milestone 2) and each model version (AGENTS.md states no milestone) | Trials built (milestone 2, 2026-11-25: `lab/tracking/mlflow_log.py`, a SQLite store at `mlruns/mlflow.db`); model versions still to do |
+| `lab/runner/portfolio.py`, `lab/runner/nautilus_portfolio.py`, `lab/costs/stocks.py` | The multi-asset engines, reference and NautilusTrader, for any assets (coins, funds, stocks) with the DEX or the stock cost model; parity to 1e-9; throughput in `scripts/mix_throughput.py` | Built (milestone 3, parts A-C; [report](reports/milestone3/2026-12-14-any-assets.md)) |
 | `strategies/` | The three launch strategies as Nautilus strategies | To build (milestone 3) |
 | Audits on real data | Search and validation with the Nautilus runner; first audit reports | To build (milestone 4) |
 | Prediction models on real data | Volatility, regime and Bold-list ranking models vs. baselines | To build (milestone 5) |

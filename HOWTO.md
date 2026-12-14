@@ -55,7 +55,8 @@ The lab builds strategies, simulates them at scale, validates them against overf
 | `README.md`, `HOWTO.md`, `AGENTS.md`, `TESTING.md`, `.gitignore` | This repo |
 | The dashboard: `dashboard/`, `scripts/build_dashboard.py`, `tests/test_dashboard.py` | This repo |
 | `lab/`, `tests/`, `scripts/`, `pyproject.toml`, `uv.lock` | This repo: the starter code merged on 2026-11-19 ([TESTING.md 4a](TESTING.md#4a-merge-with-the-starter-code-2026-11-19)), then `lab/data/build.py` (milestone 1) and `lab/costs/`, `lab/runner/nautilus.py` and MLflow trial logging (milestone 2) |
-| A multi-asset Nautilus runner, `strategies/`, MLflow model versions | Not written yet (milestone 3 onward) |
+| A multi-asset Nautilus runner for any assets (`lab/runner/nautilus_portfolio.py`), stock costs (`lab/costs/stocks.py`, `config/costs_stocks.yaml`) | This repo (milestone 3; [report](reports/milestone3/2026-12-14-any-assets.md)) |
+| `strategies/`, MLflow model versions | Not written yet (milestone 3 onward) |
 | Real-data searches, audits, prediction models, exports | Not done yet (milestone 4 onward) |
 | `research-methods.md`, `.claude/agents/` | This repo |
 | The app docs | This repo: [docs/app/](docs/app/README.md) |
@@ -303,7 +304,7 @@ Done when (milestone 1): environment builds; BTC and ETH daily and hourly bars f
 
 ## Run one backtest
 
-Status: built (milestone 2, 2026-11-25; [report](reports/milestone2/2026-11-25.md)). Single asset only: the multi-asset runner is milestone 3.
+Status: built (milestone 2, 2026-11-25; [report](reports/milestone2/2026-11-25.md)). Single asset. The multi-asset runner for any assets is `lab/runner/nautilus_portfolio.py` (milestone 3, [report](reports/milestone3/2026-12-14-any-assets.md)): `npf.run(portfolio.rebalance_mix, params, panel, costs)` on a panel from `portfolio.make_mix_panel`.
 
 Every result that counts comes from NautilusTrader. The reference backtester (`lab/runner/reference.py`) is for tests and demos only, never for reports.
 

@@ -27,6 +27,7 @@ from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 from lab.config import CONFIG_DIR, load_yaml
+from lab.costs.stocks import StockCosts
 from lab.data.synthetic import synthetic_market
 from lab.runner import holdmix, reference
 from lab.runner import portfolio as pf
@@ -177,8 +178,9 @@ def tamper_from(panel: pd.DataFrame, cut: int, seed: int) -> pd.DataFrame:
     return pf.make_panel(frames, snapshot_id=panel.attrs["snapshot_id"])
 
 
-def unit_book(panel: pd.DataFrame, target: dict[str, float], result: pd.DataFrame, costs: Costs):
-    """Independent re-computation in coin units and USDC cash.
+def unit_book(panel: pd.DataFrame, target: dict[str, float], result: pd.DataFrame, costs: Costs | StockCosts):
+    """Independent re-computation in coin units and USDC cash, for any panel (its assets read from the columns;
+    milestone 3 part C) and either cost model.
 
     At each fill bar of ``result``: value the book at the opens, swap each asset to ``target`` of the value left
     after costs (leg notional = |target * V_open - units * open|, leg cost = usd * rate(usd) + gas), then hold the
@@ -194,32 +196,37 @@ def unit_book(panel: pd.DataFrame, target: dict[str, float], result: pd.DataFram
     never stop the book.
     """
     n = len(panel)
-    o = {a: panel[(a, "open")].to_numpy(dtype=float) for a in ASSETS}
-    c = {a: panel[(a, "close")].to_numpy(dtype=float) for a in ASSETS}
+    assets = pf.panel_assets(panel)
+    target = {a: float(target.get(a, 0.0)) for a in assets}
+    o = {a: panel[(a, "open")].to_numpy(dtype=float) for a in assets}
+    c = {a: panel[(a, "close")].to_numpy(dtype=float) for a in assets}
     log = result.attrs["fills"]
     traded = {(int(b), a) for b, a in zip(log["bar"], log["asset"], strict=True)}
     fills = {int(t) for t in fill_bars_of(result)}
     probes = {int(t) + 1 for t in result.attrs["orders"]}
-    units = dict.fromkeys(ASSETS, 0.0)
+    units = dict.fromkeys(assets, 0.0)
     cash = costs.capital_usd
     value = np.full(n, np.nan)
     value[0] = cash
-    out = {col: np.zeros(n) for col in ALL_COLUMNS}
+    out = {col: np.zeros(n) for col in [*RESULT_COLUMNS, *(f"w_{a}" for a in assets)]}
     legs: list[dict] = []
     v_open: list[float] = []
     dust: list[float] = []
     for t in range(1, n):
         if t in fills or t in probes:
-            vo = cash + sum(units[a] * o[a][t] for a in ASSETS)
-            usd = {a: abs(target[a] * vo - units[a] * o[a][t]) for a in ASSETS}
-            dust += [usd[a] / vo for a in ASSETS if (t, a) not in traded]
+            vo = cash + sum(units[a] * o[a][t] for a in assets)
+            usd = {a: abs(target[a] * vo - units[a] * o[a][t]) for a in assets}
+            dust += [usd[a] / vo for a in assets if (t, a) not in traded]
         if t in fills:
             paid = 0.0
-            for a in ASSETS:
+            for a in assets:
                 if (t, a) in traded:
-                    leg_cost = usd[a] * costs.rate(usd[a]) + costs.gas_usd_per_trade
-                    paid += leg_cost
                     before = units[a] * o[a][t] / vo
+                    if isinstance(costs, StockCosts):  # half-spread by asset, the sales fee on a sale, no gas
+                        leg_cost = usd[a] * costs.rate(a, target[a] < before)
+                    else:
+                        leg_cost = usd[a] * costs.rate(usd[a]) + costs.gas_usd_per_trade
+                    paid += leg_cost
                     legs.append(
                         {
                             "bar": t,
@@ -233,19 +240,19 @@ def unit_book(panel: pd.DataFrame, target: dict[str, float], result: pd.DataFram
                             "weight_after": target[a],
                         }
                     )
-            out["turnover"][t] = sum(usd[a] for a in ASSETS if (t, a) in traded) / vo
+            out["turnover"][t] = sum(usd[a] for a in assets if (t, a) in traded) / vo
             out["cost"][t] = paid / vo
             v_open.append(vo)
             if paid >= vo:  # it cannot pay this fill: the book stops here
                 break
             after = vo - paid
-            units = {a: target[a] * after / o[a][t] for a in ASSETS}
+            units = {a: target[a] * after / o[a][t] for a in assets}
             cash = (1.0 - sum(target.values())) * after
-        value[t] = cash + sum(units[a] * c[a][t] for a in ASSETS)
+        value[t] = cash + sum(units[a] * c[a][t] for a in assets)
         out["ret"][t] = value[t] / value[t - 1] - 1.0
-        for a in ASSETS:
+        for a in assets:
             out[f"w_{a}"][t] = units[a] * c[a][t] / value[t]
-        out["position"][t] = out["w_BTC"][t] + out["w_ETH"][t]
+        out["position"][t] = sum(out[f"w_{a}"][t] for a in assets)
     return out, legs, v_open, value, np.asarray(dust)
 
 
@@ -468,17 +475,31 @@ BAD_PANELS = {
 }
 
 
-@pytest.mark.parametrize("case", list(BAD_PANELS.values()), ids=list(BAD_PANELS))
-def test_bad_panels_raise_with_pinned_messages(case):
+# asset_bars takes any MIX panel since milestone 3 part C (docs/stocks/runner-plan.md). Two-coin panels broken these
+# ways are judged as mix panels there: swapped assets are a valid mix panel, a third asset lacks its instrument id.
+# The two-coin checks refuse both as before.
+MIX_PANEL_MESSAGES = {"assets_swapped": None, "extra_asset": r"attrs\['instruments'\] must map each of \('BTC'"}
+
+
+@pytest.mark.parametrize("name", list(BAD_PANELS))
+def test_bad_panels_raise_with_pinned_messages(name):
     panel = random_panel(40, seed=3)
-    breaker, match = case
+    breaker, match = BAD_PANELS[name]
     bad = breaker(panel)
-    for check in (
+    checks = [
         pf.validate_panel,
         lambda b: pf.rebalance(GOOD, b, Costs()),
         lambda b: pf.random_rebalance({"w_btc": 0.5, "w_eth": 0.2, "n_rebalances": 2}, b, Costs()),
-        lambda b: pf.asset_bars(b, "BTC"),
-    ):
+    ]
+    if name in MIX_PANEL_MESSAGES and MIX_PANEL_MESSAGES[name] is None:
+        pf.validate_mix_panel(bad)
+        pd.testing.assert_frame_equal(pf.asset_bars(bad, "BTC"), pf.asset_bars(panel, "BTC"))
+    elif name in MIX_PANEL_MESSAGES:
+        with pytest.raises(ValueError, match=MIX_PANEL_MESSAGES[name]):
+            pf.asset_bars(bad, "BTC")
+    else:
+        checks.append(lambda b: pf.asset_bars(b, "BTC"))
+    for check in checks:
         with pytest.raises(ValueError, match=match):
             check(bad)
     pf.validate_panel(panel)  # breaking a copy left the original valid

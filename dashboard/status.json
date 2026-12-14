@@ -15,8 +15,8 @@
       "note": "2026-11-25, reports/milestone2/2026-11-25.md: lab/runner/nautilus.py (one BacktestEngine per run, single asset) and lab/costs/fees.py; 198 Nautilus contract cases; parity with the reference to 1e-9, also on Kraken BTC train bars (1d, 1h); MLflow trial logging (mlruns/mlflow.db); throughput measured. Full tier passed on the closing commit 6d78801: 2412 tests, 100% branch coverage (hard rule 11)."
     },
     "3": {
-      "status": "not_started",
-      "note": ""
+      "status": "in_progress",
+      "note": "Multi-asset engines built: lab/runner/nautilus_portfolio.py (two coins, 2026-11-26) and for any assets with stock costs (2026-12-14, reports/milestone3/2026-12-14-any-assets.md): parity with portfolio.py to 1e-9 on 1-15 assets and on real Kraken and Binance train bars; panels from 1926 run. Open: the three launch strategies as Nautilus strategies."
     },
     "4": {
       "status": "not_started",

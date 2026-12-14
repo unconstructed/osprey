@@ -17,6 +17,7 @@ import pytest
 
 from lab.data.external import HoldoutWindowError
 from lab.runner import momentum as M
+from lab.runner.reference import Costs
 from lab.search.study import load_trial_returns
 from lab.validation import montecarlo as mc
 from lab.validation import stats
@@ -69,7 +70,7 @@ def test_the_dry_run_records_and_counts(dry):
     assert s["trials"]["raw"] == 4 * R.FAST.n_trials and s["trials"]["strict"] == 4 * R.FAST.n_trials + 5
     assert all(v == {"COMPLETE": R.FAST.n_trials} for v in s["trials"]["states"].values())
     assert s["panel"]["rows"] == len(dry["panel"]) == 1963 and s["panel"]["last"] == "2023-01-01T00:00:00+00:00"
-    assert start["budget"] == 0.6 and start["costs"]["minor"]["pool_fee_bps"] == 10.0
+    assert start["budget"] == 0.6 and start["costs"]["minor"]["pool_fee_bps"] == 2 * Costs.from_yaml().pool_fee_bps
     lines = [json.loads(x) for x in (dry["out"] / "tracked" / "RUNLOG.jsonl").read_text().splitlines()]
     assert [x["event"] for x in lines] == ["start", "end"]
 

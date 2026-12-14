@@ -1,11 +1,18 @@
 """The multi-asset rebalancer (``lab/runner/portfolio.py``) on a NautilusTrader v2 ``BacktestEngine`` (milestone 3).
 
 **What Nautilus does here.** Every run builds one engine, one simulated venue (a cash account, spot only: no
-borrowing, no leverage), two instruments (BTCX/USDX and ETHX/USDX, one cash currency) and one strategy, runs it and
-disposes of it (AGENTS.md "Running many simulations", rule 1). Nautilus holds the book: the USD cash and both
-coins' units are Nautilus account balances, every leg is a Nautilus market order, every fill and its commission
-come from the Nautilus matching engine and :class:`lab.costs.fees.DexFeeModel`. The result is read off the
-balances.
+borrowing, no leverage), one instrument per asset of the panel (``<CODE>X/USDX``, one cash currency; the code is
+the asset name's letters and digits, upper case: BTCX/USDX and ETHX/USDX for the two-coin panel, SPYX/USDX for SPY)
+and one strategy, runs it and disposes of it (AGENTS.md "Running many simulations", rule 1). Any number of assets
+(milestone 3 part C): the currencies are made at run time. Nautilus holds the book: the USD cash and every asset's
+units are Nautilus account balances, every leg is a Nautilus market order, every fill and its commission come from
+the Nautilus matching engine and the cost model's own fee model (:class:`lab.costs.fees.DexFeeModel` for ``Costs``,
+:class:`lab.costs.fees.StockFeeModel` for ``StockCosts``). The result is read off the balances.
+
+**Stocks are booked like the coins**, as synthetic currency pairs, not as Nautilus ``Equity`` instruments: in a cash
+account Nautilus books equities as positions, not balances, which would be a second booking path to prove from
+scratch. Daily, fractional, cash-only backtests need only the fills and fees the pairs already give
+(docs/stocks/runner-plan.md, 3.5).
 
 **The rules are portfolio.py's rules.** :func:`run` calls a rule built on ``portfolio._simulate``
 (``portfolio.rebalance``, ``portfolio.random_rebalance``, ``holdmix.hold_mix``, ``trend.trend_backtest``,
@@ -20,8 +27,8 @@ lock, so threads run one at a time; parallel searches use processes (``wrap``).
 previous close, the opens again 1 ns later, and its closes at the bar's close time. When both closes of bar t are
 in, the rule decides a target vector from the weights at that close (to the book's 12 decimals, as in
 ``nautilus.py``). At the first opens of bar t+1 the strategy sizes every coin from the account: V_open = cash + sum
-units x open, each leg's intended notional usd_a = |w_a - drifted_a| x V_open and its fee ``fee_usd(costs, usd_a)``
-(the reference's leg cost), F = sum of fees; every coin is cut to w_a x (V_open - F) / open_a units, so the book
+units x open, each leg's intended notional usd_a = |w_a - drifted_a| x V_open and its fee ``fee_usd(costs, usd_a)``,
+or ``stock_fee_usd(costs, asset, sale, usd_a)`` (the reference's leg cost), F = sum of fees; every coin is cut to w_a x (V_open - F) / open_a units, so the book
 holds exactly the targets after the fill (portfolio.py shares the cost pro rata). The sells go at the first opens
 (rounded up to 1e-12 units, capped at the exact balance, #62; in descending order of what each adds to the cash,
 since a sell can pay more fee than it raises), the buys at the second (fills land only after a handler returns),
@@ -42,6 +49,7 @@ from __future__ import annotations
 
 import functools
 import math
+import re
 import threading
 from collections.abc import Callable
 from decimal import ROUND_UP, Decimal
@@ -67,7 +75,16 @@ from nautilus_trader.model import (
 )
 from nautilus_trader.trading import Strategy
 
-from lab.costs.fees import RECUT_TAG, DexFeeModel, fee_usd, intended_tag
+from lab.costs.fees import (
+    RECUT_TAG,
+    DexFeeModel,
+    StockFeeModel,
+    fee_usd,
+    intended_tag,
+    side_tag,
+    stock_fee_usd,
+)
+from lab.costs.stocks import StockCosts
 from lab.runner import portfolio
 from lab.runner.nautilus import (
     _BOOK_SIZE,
@@ -81,14 +98,30 @@ from lab.runner.nautilus import (
     _affordable,
     _units,
 )
-from lab.runner.portfolio import ASSETS, WEIGHT_COLUMNS, _fills_frame
+from lab.runner.portfolio import _fills_frame, panel_assets
 from lab.runner.reference import Costs
 
-__all__ = ["MIN_LEG", "PRECISION", "TOL", "NautilusRunError", "run", "simulate", "wrap"]
+__all__ = ["MIN_LEG", "PRECISION", "TOL", "NautilusRunError", "currency_code", "run", "simulate", "wrap"]
 
-COINS = tuple(Currency(f"{a}X", PRECISION, 0, f"lab {a}", CurrencyType.CRYPTO) for a in ASSETS)
-INSTRUMENT_IDS = tuple(InstrumentId(Symbol(f"{a}X/USDX"), VENUE) for a in ASSETS)
-_M = len(ASSETS)
+
+def currency_code(asset: str) -> str:
+    """The synthetic currency code of an asset: its letters and digits, upper case, plus ``X`` (BTC -> BTCX,
+    BRK.B -> BRKBX)."""
+    return re.sub(r"[^A-Za-z0-9]", "", asset).upper() + "X"
+
+
+def _instruments(assets: tuple[str, ...]) -> tuple[tuple[Currency, ...], tuple[InstrumentId, ...]]:
+    """One currency and one ``<CODE>X/USDX`` instrument per asset, made for this run. ``ValueError`` when two assets
+    share a code, or an asset's code is the cash currency's."""
+    codes = [currency_code(a) for a in assets]
+    clash = sorted({c for c in codes if codes.count(c) > 1 or c == str(USDX.code)})
+    if clash:
+        raise ValueError(
+            f"assets {list(assets)} give the currency codes {codes}: {clash} would not be unique (or is the cash "
+            "currency's); rename the assets"
+        )
+    coins = tuple(Currency(code, PRECISION, 0, f"lab {a}", CurrencyType.CRYPTO) for code, a in zip(codes, assets, strict=True))
+    return coins, tuple(InstrumentId(Symbol(f"{code}/USDX"), VENUE) for code in codes)
 
 
 def _up(x: Decimal) -> Decimal:
@@ -97,12 +130,13 @@ def _up(x: Decimal) -> Decimal:
 
 
 class _Strategy(Strategy):
-    def setup(self, opens, closes, index, ts_index, decide, costs: Costs) -> _Strategy:
+    def setup(self, opens, closes, index, ts_index, decide, costs, assets, coins, iids) -> _Strategy:
         self.opens, self.closes, self.index, self.ts_index = opens, closes, index, ts_index
         self.decide, self.costs = decide, costs
+        self.assets, self.coins, self.iids, self.m = assets, coins, iids, len(assets)
         n = len(index)
         self.cash_close = [0.0] * n
-        self.units_close = [[0.0] * n for _ in range(_M)]
+        self.units_close = [[0.0] * n for _ in range(self.m)]
         self.pre = {}  # bar t -> (v_open, drifted, legs: {asset: (intended_usd, fee)}) of a fill at its open
         self.fills = {}  # client order id -> list of (qty, px, commission)
         self.order_leg = {}  # client order id -> (bar, asset, a re-cut)
@@ -116,7 +150,7 @@ class _Strategy(Strategy):
         return self
 
     def on_start(self) -> None:
-        for iid in INSTRUMENT_IDS:
+        for iid in self.iids:
             self.subscribe_quotes(iid)
 
     def _account(self):
@@ -124,13 +158,13 @@ class _Strategy(Strategy):
 
     def _balances(self) -> tuple[float, list[float]]:
         acc = self._account()
-        return float(acc.balance_total(USDX)), [float(acc.balance_total(c)) for c in COINS]
+        return float(acc.balance_total(USDX)), [float(acc.balance_total(c)) for c in self.coins]
 
     def on_quote(self, quote: QuoteTick) -> None:
         if self.error is not None:
             return
         self.seen += 1
-        if self.seen < _M:  # act once every coin's quote of this phase is in
+        if self.seen < self.m:  # act once every asset's quote of this phase is in
             return
         self.seen = 0
         t = self.t_close + 1
@@ -149,8 +183,9 @@ class _Strategy(Strategy):
             if not recut:
                 del self.pre[t][2][a]
             return False
-        tag = RECUT_TAG if recut else intended_tag(self.pre[t][2][a][0])
-        order = self.order_factory.market(INSTRUMENT_IDS[a], side, qty, tags=[tag])
+        leg = self.pre[t][2].get(a)
+        tags = [RECUT_TAG] if recut else [intended_tag(leg[0]), *([side_tag(leg[2])] if len(leg) > 2 else [])]
+        order = self.order_factory.market(self.iids[a], side, qty, tags=tags)
         self.order_leg[order.client_order_id] = (t, a, recut)
         self.submit_order(order)
         return True
@@ -162,21 +197,27 @@ class _Strategy(Strategy):
         target = self.target
         if target is None:
             return
+        m = self.m
         cash, units = self._balances()
-        o = [self.opens[a][t] for a in range(_M)]
+        o = [self.opens[a][t] for a in range(m)]
         v_open = cash
-        for a in range(_M):
+        for a in range(m):
             v_open += units[a] * o[a]
-        drifted = [units[a] * o[a] / v_open for a in range(_M)]
-        traded = [abs(target[a] - drifted[a]) for a in range(_M)]
+        drifted = [units[a] * o[a] / v_open for a in range(m)]
+        traded = [abs(target[a] - drifted[a]) for a in range(m)]
         if max(traded) <= MIN_LEG:
             return
+        stock = isinstance(self.costs, StockCosts)
         legs = {}
-        for a in range(_M):
+        for a in range(m):
             if traded[a] > MIN_LEG:
                 usd = traded[a] * v_open
-                legs[a] = (usd, fee_usd(self.costs, usd))
-        fees = sum(fee for _, fee in legs.values())
+                if stock:  # a sale when the target is below the drifted weight (portfolio.py's side, #90)
+                    sale = target[a] < drifted[a]
+                    legs[a] = (usd, stock_fee_usd(self.costs, self.assets[a], sale, usd), sale)
+                else:
+                    legs[a] = (usd, fee_usd(self.costs, usd))
+        fees = sum(leg[1] for leg in legs.values())
         k = fees / v_open
         if k >= 1.0:
             raise ValueError(
@@ -187,13 +228,13 @@ class _Strategy(Strategy):
         v_after = v_open - fees
         acc = self._account()
         sells = []
-        for a in range(_M):
+        for a in range(m):
             recut = a not in legs  # at its target to round-off: moved by its share of the fees, at no cost
             want = target[a] * v_after / o[a]  # units that hold exactly the target after every leg's fee
             if target[a] == 0.0 or want < units[a]:
                 # Sells are rounded UP and capped at the exact balance (#62): the fees come out of the cash, and
                 # with no cash target the sells must fund them to the last step (#65 (c)).
-                held = Decimal(str(acc.balance_total(COINS[a]).as_decimal()))
+                held = Decimal(str(acc.balance_total(self.coins[a]).as_decimal()))
                 qty = held if target[a] == 0.0 else min(_up(Decimal(repr(units[a] - want))), held)
                 fee = 0.0 if recut else legs[a][1]
                 sells.append((float(qty) * o[a] - fee, a, _units(qty), recut))
@@ -227,10 +268,10 @@ class _Strategy(Strategy):
         cash, units = self._balances()
         self.cash_close[t] = cash
         value = cash
-        for a in range(_M):
+        for a in range(self.m):
             self.units_close[a][t] = units[a]
             value += units[a] * self.closes[a][t]
-        w = tuple(round(units[a] * self.closes[a][t] / value, PRECISION) for a in range(_M))
+        w = tuple(round(units[a] * self.closes[a][t] / value, PRECISION) for a in range(self.m))
         self.target = self.decide(t, w)
         if self.target is not None and t < len(self.index) - 1:
             self.orders.append(t)
@@ -247,62 +288,82 @@ class _Strategy(Strategy):
         self.problems.append(f"order rejected: {event}")
 
 
-def _quotes(opens, closes, index) -> list[QuoteTick]:
+def _quotes(opens, closes, index, iids) -> list[QuoteTick]:
     ticks = []
     for t, ts in enumerate(index):
-        for a, iid in enumerate(INSTRUMENT_IDS):
+        for a, iid in enumerate(iids):
             if t > 0:  # bar 0's open can't fill anything (no decision exists yet)
                 px = Price(opens[a][t], PRECISION)
                 ticks.append(
                     QuoteTick(iid, px, px, _BOOK_SIZE, _BOOK_SIZE, index[t - 1] + 1, index[t - 1] + 1)
                 )
-        for a, iid in enumerate(INSTRUMENT_IDS):
+        for a, iid in enumerate(iids):
             if t > 0:  # the opens again, 1 ns later: the buys go here, once the sells have filled
                 px = Price(opens[a][t], PRECISION)
                 ticks.append(
                     QuoteTick(iid, px, px, _BOOK_SIZE, _BOOK_SIZE, index[t - 1] + 2, index[t - 1] + 2)
                 )
-        for a, iid in enumerate(INSTRUMENT_IDS):
+        for a, iid in enumerate(iids):
             px = Price(closes[a][t], PRECISION)
             ticks.append(QuoteTick(iid, px, px, _BOOK_SIZE, _BOOK_SIZE, ts, ts))
     return ticks
 
 
-def _engine(costs: Costs) -> BacktestEngine:
+_DAY_NS = 86_400 * 10**9
+
+
+def engine_clock(index: pd.DatetimeIndex) -> list[int]:
+    """The panel's close times as the engine's clock, in ns. Nautilus keeps time as unsigned ns since 1970, so a
+    panel that starts before 1970 (stock data reaches back to 1926) runs on a clock moved forward by the fewest whole
+    days that put its first close at or after 1970-01-01. The engine reads time only to order the quotes (the
+    strategy matches each quote to its bar by this clock, and fees and fills never read a date); the result keeps
+    the panel's own index. A panel from 1970 on runs on its own times, unchanged."""
+    ns = [int(ts) for ts in index.as_unit("ns").asi8]
+    shift = -(ns[0] // _DAY_NS) * _DAY_NS if ns[0] < 0 else 0
+    return [t + shift for t in ns]
+
+
+def _engine(costs: Costs | StockCosts, assets, coins, iids) -> BacktestEngine:
     engine = BacktestEngine(
         BacktestEngineConfig(
             trader_id=TraderId("LAB-002"),
             logging=LoggerConfig(stdout_level=LogLevel.ERROR, bypass_logging=True),
         )
     )
+    if isinstance(costs, StockCosts):
+        fee_model = StockFeeModel(costs, USDX, dict(zip(map(str, iids), assets, strict=True)))
+    else:
+        fee_model = DexFeeModel(costs, USDX)
     engine.add_venue(
         VENUE,
         OmsType.NETTING,
         AccountType.CASH,
-        [Money(costs.capital_usd, USDX), *(Money(0, c) for c in COINS)],
-        fee_model=DexFeeModel(costs, USDX),
+        [Money(costs.capital_usd, USDX), *(Money(0, c) for c in coins)],
+        fee_model=fee_model,
         use_message_queue=False,  # a market order fills at the quote it was sent on (the bar's open)
         bar_execution=False,
     )
     step_px, step_qty = Price(10.0**-PRECISION, PRECISION), _units(Decimal(1).scaleb(-PRECISION))
-    for iid, coin in zip(INSTRUMENT_IDS, COINS, strict=True):
+    for iid, coin in zip(iids, coins, strict=True):
         engine.add_instrument(
             CurrencyPair(iid, iid.symbol, coin, USDX, PRECISION, PRECISION, step_px, step_qty, 0, 0)
         )
     return engine
 
 
-def simulate(bars: pd.DataFrame, costs: Costs, decide) -> pd.DataFrame:
-    """``portfolio._simulate(bars, costs, decide)`` on Nautilus: same columns and ``attrs`` (``trade_returns``,
-    ``n_trades``, ``fills``, ``orders``, ``snapshot_id``), plus ``fills_usd``: each leg's traded notional and
-    commission in USD as Nautilus booked them."""
-    opens = [bars[(a, "open")].to_numpy(dtype=float).tolist() for a in ASSETS]
-    closes = [bars[(a, "close")].to_numpy(dtype=float).tolist() for a in ASSETS]
-    index = [int(ts) for ts in bars.index.as_unit("ns").asi8]
-    engine = _engine(costs)
-    s = _Strategy(StrategyConfig()).setup(opens, closes, index, bars.index, decide, costs)
+def simulate(bars: pd.DataFrame, costs: Costs | StockCosts, decide) -> pd.DataFrame:
+    """``portfolio._simulate(bars, costs, decide)`` on Nautilus, for any panel: same columns and ``attrs``
+    (``trade_returns``, ``n_trades``, ``fills``, ``orders``, ``snapshot_id``), plus ``fills_usd``: each leg's traded
+    notional and commission in USD as Nautilus booked them."""
+    assets = panel_assets(bars)
+    coins, iids = _instruments(assets)
+    opens = [bars[(a, "open")].to_numpy(dtype=float).tolist() for a in assets]
+    closes = [bars[(a, "close")].to_numpy(dtype=float).tolist() for a in assets]
+    index = engine_clock(bars.index)
+    engine = _engine(costs, assets, coins, iids)
+    s = _Strategy(StrategyConfig()).setup(opens, closes, index, bars.index, decide, costs, assets, coins, iids)
     try:
-        engine.add_data(_quotes(opens, closes, index))
+        engine.add_data(_quotes(opens, closes, index, iids))
         engine.add_strategy(s)
         engine.run()
     finally:
@@ -317,15 +378,15 @@ def simulate(bars: pd.DataFrame, costs: Costs, decide) -> pd.DataFrame:
 
 
 def _result(bars: pd.DataFrame, s: _Strategy) -> pd.DataFrame:
-    n = len(s.index)
-    value = [s.cash_close[t] + sum(s.units_close[a][t] * s.closes[a][t] for a in range(_M)) for t in range(n)]
+    n, m, assets = len(s.index), s.m, s.assets
+    value = [s.cash_close[t] + sum(s.units_close[a][t] * s.closes[a][t] for a in range(m)) for t in range(n)]
     ret, pos, turnover, cost = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
-    weights = [[0.0] * n for _ in range(_M)]
+    weights = [[0.0] * n for _ in range(m)]
     for t in range(1, n):
         ret[t] = value[t] / value[t - 1] - 1.0
-        for a in range(_M):
+        for a in range(m):
             weights[a][t] = s.units_close[a][t] * s.closes[a][t] / value[t]
-        pos[t] = sum(weights[a][t] for a in range(_M))
+        pos[t] = sum(weights[a][t] for a in range(m))
     if set(s.fills) != set(s.order_leg):
         raise NautilusRunError(f"{len(s.order_leg)} orders sent but {len(s.fills)} filled")
     by_leg, recut = {}, 0.0
@@ -333,7 +394,7 @@ def _result(bars: pd.DataFrame, s: _Strategy) -> pd.DataFrame:
         t, a, is_recut = s.order_leg[oid]
         if len(fills) != 1:
             raise NautilusRunError(
-                f"the {ASSETS[a]} order on bar {t} filled in {len(fills)} parts, expected 1"
+                f"the {assets[a]} order on bar {t} filled in {len(fills)} parts, expected 1"
             )
         if is_recut:
             recut += abs(fills[0][2])
@@ -345,12 +406,12 @@ def _result(bars: pd.DataFrame, s: _Strategy) -> pd.DataFrame:
     for t in sorted(s.pre):
         v_open, drifted, legs, target = s.pre[t]
         # nothing trades between the open and the close, so the close balances are the book right after the fill
-        cash_after, units_after = s.cash_close[t], [s.units_close[a][t] for a in range(_M)]
-        o = [s.opens[a][t] for a in range(_M)]
-        v_after = cash_after + sum(units_after[a] * o[a] for a in range(_M))
+        cash_after, units_after = s.cash_close[t], [s.units_close[a][t] for a in range(m)]
+        o = [s.opens[a][t] for a in range(m)]
+        v_after = cash_after + sum(units_after[a] * o[a] for a in range(m))
         commission_total = 0.0
         for a in sorted(legs):
-            usd, fee = legs[a]
+            usd, fee = legs[a][:2]
             qty, px, commission = by_leg[(t, a)]
             if not math.isclose(commission, fee, rel_tol=0.0, abs_tol=1e-9):
                 raise NautilusRunError(
@@ -358,8 +419,8 @@ def _result(bars: pd.DataFrame, s: _Strategy) -> pd.DataFrame:
                 )
             commission_total += commission
             legs_log.append((t, a, drifted[a], target[a], usd, commission))
-            usd_log.append((bars.index[t], ASSETS[a], qty * px, commission))
-        turnover[t] = sum(abs(units_after[a] * o[a] / v_after - drifted[a]) for a in range(_M))
+            usd_log.append((bars.index[t], assets[a], qty * px, commission))
+        turnover[t] = sum(abs(units_after[a] * o[a] / v_after - drifted[a]) for a in range(m))
         cost[t] = commission_total / v_open
         fill_open.append(v_open)
     ends = fill_open[1:] + [value[-1]] if fill_open else []
@@ -369,7 +430,7 @@ def _result(bars: pd.DataFrame, s: _Strategy) -> pd.DataFrame:
             "position": pos,
             "turnover": turnover,
             "cost": cost,
-            **{col: weights[a] for a, col in enumerate(WEIGHT_COLUMNS)},
+            **{f"w_{asset}": weights[a] for a, asset in enumerate(assets)},
         },
         index=bars.index,
         dtype=float,
@@ -378,7 +439,7 @@ def _result(bars: pd.DataFrame, s: _Strategy) -> pd.DataFrame:
         [end / start - 1.0 for start, end in zip(fill_open, ends, strict=True)], dtype=float
     )
     result.attrs["n_trades"] = len(fill_open)
-    result.attrs["fills"] = _fills_frame(bars, s.opens, legs_log)
+    result.attrs["fills"] = _fills_frame(bars, s.opens, legs_log, assets)
     result.attrs["orders"] = np.asarray(s.orders, dtype=np.int64)
     result.attrs["snapshot_id"] = bars.attrs["snapshot_id"]
     cols = list(zip(*usd_log, strict=True)) or [[]] * 4

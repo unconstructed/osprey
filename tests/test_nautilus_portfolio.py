@@ -506,7 +506,7 @@ def test_engine_problems_stop_the_run(monkeypatch):
     monkeypatch.undo()
 
     quotes = npf._quotes
-    monkeypatch.setattr(npf, "_quotes", lambda o, c, i: quotes(o, c, i)[:-2])
+    monkeypatch.setattr(npf, "_quotes", lambda *args: quotes(*args)[:-2])
     with pytest.raises(npf.NautilusRunError, match="stopped at bar 28 of 29"):
         npf.run(pf.rebalance, params, panel)
 

@@ -31,6 +31,7 @@ from lab.data.panel import load_panel
 from lab.runner import holdmix as H
 from lab.runner import portfolio as pf
 from lab.runner import protect as P
+from lab.runner.reference import Costs
 from lab.runner.steady import panel_hash
 
 STUDY_DIR = Path(__file__).resolve().parents[1] / "research" / "protect-gains"
@@ -579,7 +580,8 @@ def test_the_start_record_and_the_runlog_line_exist_before_any_bar_is_read(tmp_p
     assert start["risk_limits"]["hold_mix_max_rebalances_per_30d"] == 2
     assert start["windows"]["KRAKEN"][0] == [0, "2017-01-02T00:00:00+00:00", "2019-01-01T00:00:00+00:00"]
     assert start["costs"]["2x"]["gas_usd_per_trade"] == 2 * start["costs"]["1x"]["gas_usd_per_trade"]
-    assert start["costs"]["1x"]["capital_usd"] == 5000.0 and start["costs"]["2x"]["pool_fee_bps"] == 10.0
+    assert start["costs"]["1x"]["capital_usd"] == 5000.0 and start["costs"]["2x"]["pool_fee_bps"] == 2 * Costs.from_yaml().pool_fee_bps
+    assert start["costs"]["2x"]["aggregator_fee_bps"] == 2 * Costs.from_yaml().aggregator_fee_bps
     assert start["config_hash"] == R.config_hash(R.file_hashes()) and start["snapshot"]["plan_snapshot_id"]
     want = panels()
     for source in H.SOURCES:
