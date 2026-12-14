@@ -3,6 +3,10 @@
 **Status: PRE-REGISTRATION. Written 2026-11-23 by the lead before any protect-gains code or result existed, revised
 the same day after one review, and committed as the pre-registration (order of work, step 2).**
 
+**Status (2026-12-14): amendment R5 (section 11) reruns the study as amendment run 1, with the measured costs and the
+tool's 2026-12-14 default (50% band, a 30-day wait). N1 then confirms the app's numbers on NautilusTrader. Run 0, V1
+and their records stay as written. R5 reads train closes only (validate looks used: 1 of 1).**
+
 **How this version came about:**
 1. The first draft (`5a83caf`) was cut down to a small version (`0afc969`) at the owner's request ("option 2", in
    chat, because of a usage limit).
@@ -60,6 +64,8 @@ There is **no hypothesis test and no edge claim**, so there are no luck gates (E
 | P2 | hold-mix-cap's results (the lead's K10): the falls of held BTC/ETH/USDC mixes by crypto share, mostly the 2018 crash | the lead and the owner | The mixes, and the tool's default band and cap (owner decision, 2026-11-22) |
 | P3 | rebalance-steady, dip-timing and trend-steady (each NO EDGE) | the lead and the owner | Why this study claims no edge |
 | P4 | The 2017-2022 daily prices themselves, through those studies | everyone | Every choice below |
+| P5 | (R5) Run 0's RESULTS.md, `decision.json`, its audit and V1's VALIDATE.md: NO DEFAULT for both lines; line A at 10% with the trend buy-back met D1 and failed D2's whipsaw rule; A10/30d DOES NOT HOLD UP on validate. Run 0's `runs.csv` `passes` column, as a count | the lead, the owner, `quant-researcher` | Amendment R5's choice to rerun, its note that NO DEFAULT is likely, and N1's timing. Not the grid, the rules or any threshold, which R5 leaves as run 0 had them |
+| P6 | (R5) hold-mix-fees' RESULTS.md and NAUTILUS.md held-back table (the 10 USD minimum held back 1.4% of the default's swaps at 5,000 USD, Kraken 1x; 0.1-0.6% at 15,000-50,000 USD; never the coin that had left its band). Buy-the-dip's R3 data pins and earlier-run notes (no result) | the lead, the owner, `quant-researcher` | The tool under the brake (the owner's 2026-12-14 default, from that study) and R5's choice to leave the minimum out of the tool copy. The data pins and the RUNLOG reading. Not the grid, the rules or any threshold |
 
 The train window is far from fresh. That is acceptable for a tool that claims no edge. Every threshold below is
 fixed before any protect-gains run.
@@ -393,6 +399,183 @@ Tests (synthetic and hand-built paths only, no catalog):
   the owner's request in chat ("yes"). Its own pre-registration is [VALIDATE_PLAN.md](VALIDATE_PLAN.md). It is a
   post-hoc pick, so a pass is evidence for the owner's decision, not a lab default. Section 15's "no validate look in
   this version" no longer holds after V1.
+- **R5 (2026-12-14, after run 0, its audit, V1 and the hold-mix-fees study; before any R5 code or result; the
+  owner's OK in chat, "yes do both", [reports/director/2026-12-14-owner-ok-risk-levels-and-protect-gains.md](../../reports/director/2026-12-14-owner-ok-risk-levels-and-protect-gains.md)):
+  rerun with the measured costs and the tool's current default, and confirm the app's numbers on NautilusTrader.**
+  - **Why.** Run 0 used the placeholder costs and the tool's old default (band 0.30, cap 2, a 15-day wait). Since
+    then the owner approved the measured costs in `config/costs.yaml` (2026-11-25) and set the tool's default to a
+    50% band with at most 1 rebalance in any 30 days (a 30-day wait) for every wallet size, with the 10 USD minimum
+    per swap on by default (2026-12-14; `docs/app/features.md`, `research/hold-mix-fees/`). The owner's stance
+    (2026-12-14): safe defaults, customers may change any setting, and the app shows each setting's risk in one
+    short line. So what the app shows about the brake must come from these costs and this tool, and from
+    NautilusTrader (AGENTS.md, "Self-directed tool studies": numbers a customer will see).
+  - **Unchanged** (pre-registered; changing any of it after run 0's result would be outcome-driven): the brake's
+    rules (section 5); the grid of lines, levels, buy-back modes, readings and mixes (section 6); the windows and the
+    deposit; the measures (section 7); D1-D6 and every threshold (section 8); the checks (section 9); the allowed
+    range (section 12); and `lab/runner/protect.py`'s constants (`TOOL_BAND`, `TOOL_WAIT`), so run 0 still
+    reproduces.
+  - **NO DEFAULT is a likely and allowed outcome.** Run 0 gave it for both lines, and V1 found that line A at 10%
+    with a 30-day buy-back did not hold up. With NO DEFAULT the app suggests no setting. For the setting a customer
+    picks, it shows that setting's own numbers: how often it fired (the fire rate); the bad-case fall with and
+    without it (the 90th percentile of F, Q against Q0, and the worst F); its cost (the median C); and how far below
+    the line it sold (D5's largest overshoot and its 95th percentile). The re-stop share and the fees a year are
+    shown too. These are each (line, level, buy-back mode) setting's numbers over the Kraken 1x pool at the reading
+    in force, as N1 gives them. Brake off stays the default for a new wallet (section 13, Q1).
+  - **A default from run 1 is a second look at the same train years.** It is reported next to run 0's NO DEFAULT
+    and V1's DOES NOT HOLD UP, with no validate look (1 of 1 used). It is a suggestion for the owner, not a lab
+    default. The app suggests it only if N1's decision on NautilusTrader gives the same default (N1, "The decision
+    on NautilusTrader").
+  - **Amendment run 1** (stages 1 and 2: 82,050 runs, section 6's counts):
+    - **Costs as read:** `Costs.from_yaml(capital_usd=5000)` (1x) and `.stressed(2.0)` (2x), as section 3 says. The
+      start record keeps every field as read, and `config/costs.yaml` stays in the config hash.
+    - **The tool:** `hold_mix` at band 0.50 and a 30-day wait (`holdmix.wait_days(1)`), no reset, the lab's
+      first-buy reading and the Steady limits as read. `run.py` passes `band` and `wait` to `protect.tool_params`.
+      Under "counts" a buy-back therefore waits until 30 days after the tool's last counted trade (section 5's W is
+      the tool's wait). The start check of the 6 mixes runs at these values, and for run 1 it replaces section 12's
+      line on `hold_mix`'s own check at band 0.30 with a 15-day wait. The brake's range (X, Y, the buy-back kinds)
+      does not depend on the tool, so the rest of section 12 stands.
+    - **No 10 USD minimum in the tool copy** (a known simplification, said in RESULTS.md). At 5,000 USD
+      hold-mix-fees found that the minimum held back 1.4% of the default's swaps (Kraken 1x; 0.1-0.6% at 15,000 and
+      50,000 USD), and never the coin that had left its band. A held-back swap is under 10 USD, at most 0.2% of
+      the deposit. The brake's sales and buy-backs are whole-wallet swaps, far above 10 USD, and limit fixes are
+      always sent. The minimum would bring the keep order into the tool copy and onto NautilusTrader: new engine
+      work for a difference this small.
+    - **The tool cap guard is kept:** the run refuses unless Steady's `hold_mix_max_rebalances_per_30d` as read is
+      2 (it is). The tool's cap of 1 is inside it.
+    - **Data:** snapshot `6914f1d7a5c206c8`, bars hash
+      `c67450287f71e0f647eaed7f78c6a54619026023ba1ae4f9c2c471236c2f4fb9`, both read from `SNAPSHOT.json` and both
+      enforced (as buy-the-dip's R3 does). For amendment runs this replaces A2's reading ("section 3's snapshot id is
+      recorded, not enforced"), and stop rule 2 reads R5's bars hash in place of section 3's. Section 3's panel
+      hashes and row counts (Kraken 2190, Binance 1963) stay enforced: on this catalog the train panels did not
+      change (the lead's check of 2026-12-07, and buy-the-dip's run 1, which enforced the same hashes). Run 0's pins
+      stay in section 3, in `run.py` and in every start record.
+    - **Reading run 0:** `results/protect-gains/` is gone, so `run.py` reads earlier runs as buy-the-dip's
+      `run.py` does after TESTING.md #94 and #95 (`runlog_run`, `ENDINGS`), in place of its `run<k-1>/start.json`
+      check. With or without `run<j>/start.json`, the RUNLOG must hold exactly one start line and one ending line
+      ('complete', 'stop rule N' or 'crashed') of run j by `run.py`, with the same data. A complete run's tracked
+      copies (`runs.csv`, `decision.json`) must exist. A `start.json`, when present, must agree with the RUNLOG on
+      data and `--fast`; a start line without `fast`, as run 0's, is a full run. V1's lines (`run_validate.py`) are
+      not run lines. The start record keeps where run 0 was read from, its lines and its copies' SHA-256, and the
+      run stops (rule 5) if they change. RUNLOG start lines now record `fast`.
+    - **Tracked copies:** run 1's `runs.csv` and `decision.json` go to `research/protect-gains/run1/`. Run 0's
+      copies, RESULTS.md, AUDIT.md and VALIDATE.md are never written over. The RUNLOG stays one file.
+    - **Label:** "SCOUTING, measured costs, the tool at 50% with a 30-day wait, train years 2017-2022, reference
+      engine; app numbers from N1; claims no edge".
+    - **Run 0 against run 1** is a description only: the costs and the tool changed together, so no difference is
+      put down to either alone.
+    - **Train closes only:** every request ends at 2023-01-01 00:00 UTC (stop rule 3).
+  - **A1 for run 1, the order of work and the stop rules.**
+    - **A1:** `run.py --time` on synthetic bars with the measured costs and the new tool, run 0's rule (every brake
+      run charged at the busiest setting's time). Recorded as a dated item before run 1. The limit stays 240
+      CPU-minutes (stop rule 7).
+    - **Order of work:**
+      1. Commit this plan, on its own (no other file in the commit).
+      2. Build: `run.py`'s changes and the N1 script, with tests per TESTING.md section 7 (stand-ins for recorded
+         state, tamper the future, every reported number recomputed, the start guards, hand breaks). The brake on
+         NautilusTrader has never been under test, so these are named:
+         - parity of `protect.protect` on `nautilus_portfolio.run` with the reference, on drawn panels and on busy
+           runs, with both lines, every buy-back mode and both readings as `@example`s, to `TOL` plus
+           `unit_step_bound` (N1's match rule);
+         - tamper-the-future on the Nautilus brake, with the open of bar cut kept (TESTING.md #96) and moved too
+           (#105);
+         - `check_events`, `check_orders` and `check_book` on `nautilus_portfolio.run(protect.protect, ...)` busy
+           runs at N1's tolerance (N1, "Stops"), each shown to fire on a broken result;
+         - a hand-built path with a stop exactly at its line on both engines;
+         - N1's decision on NautilusTrader (D1, D2, D3, D5) recomputed in the test, and the default held back when
+           it differs from run 1's.
+      3. One code review, and its fixes.
+      4. The full and deep tiers and ruff pass on the commit, with a clean tree (stop rule 1). Other agents'
+         uncommitted edits in the tree (2026-12-14: `config/risk_levels.yaml`, which is in run 1's config hash,
+         `AGENTS.md`, `docs/app/features.md`, `tests/test_portfolio.py` and a `risk-officer` report) are committed
+         by their owners, with their own tier runs, before this step.
+      5. A1, then amendment run 1.
+      6. N1 (below).
+      7. `run1/RESULTS.md` and `nautilus/NAUTILUS.md`.
+      8. A lean `backtest-auditor` audit of the app's numbers only: R5 and N1 were followed, each number the app
+         shows recomputes from N1's table, and N1's decision on NautilusTrader (D1, D2, D3, D5) recomputes from it.
+    - **Stop rules:** section 11's rules 1-7 apply to run 1. By rule 6 this is amendment run 1 of 2: a crashed or
+      stopped run 1 is rerun once, as amendment run 2. Run 2 is then the last amendment run under rule 6, so a later
+      "separate" stage 2 (A2) would need the owner to approve a third. N1 has its own (below).
+- **Amendment run 1 (2026-12-14): R5's rerun with the measured costs and the tool's 2026-12-14 default** (band 0.50,
+  a 30-day wait), on snapshot `6914f1d7a5c206c8`, train closes only. Trigger: R5 (changed inputs and the owner's
+  OK), not a consistency stop or a crash. Run 0's records stay as written.
+- **N1 (2026-12-14, before any R5 code or result): the NautilusTrader rerun of the app's numbers.**
+  - **Runs:** every setting the app can show: each (line, level, buy-back mode) at the reading in force ("counts"),
+    plus R. That is (12 × 6 + 1) × 6 mixes × 49 Kraken windows = **21,462 pairs**, all Kraken 1x at the 5,000 USD
+    deposit, train closes only. No Binance, no 2x and no "separate": a "separate" N1 needs the owner's written
+    approval first (A2).
+  - **Each pair:** first a fresh reference run (`protect.protect`), equal bit for bit to amendment run 1's row (F,
+    C, stops, buy-backs, passes and every measure in `results/protect-gains/run1/runs.parquet`, pinned by its
+    SHA-256). Then `lab.runner.nautilus_portfolio.run(protect.protect, params, panel, costs, signal)` on the same
+    params, panel, costs and signal.
+  - **The match rule:**
+    - **Columns** (`ret`, `position`, the weights, `turnover`, `cost`) and each order's targets: within `TOL` =
+      1e-9 (`lab.runner.nautilus`) plus `nautilus_dollars.unit_step_bound`, with every order read as a target order
+      (two 1e-12-unit steps a coin per fill).
+    - **Orders:** every reference order is a Nautilus order at the same close, with the same reason. An extra
+      Nautilus order must fill nothing (TESTING.md #87 (d)).
+    - **Exactly equal:** stops and buy-backs (their order closes, fill bars and modes), the not-filled and
+      not-bought-back flags, and held buy-backs.
+    - **Customer numbers** within 1e-6 absolute: per run, F, C, the overshoots, the days in USDC, the re-stops and
+      the fees a year. Per setting, the app's numbers (above) recomputed from the Nautilus rows.
+    - **Measures as #107 reads them:** F from Nautilus's own returns. The fees from its booked commissions, each
+      within 1e-9 USD of the cost model. `money_metrics`' bit-level fee identities are read on a model-priced copy.
+  - **The decision on NautilusTrader.** D1, D2, D3 and D5 at "counts" are decided again from the 21,462 Nautilus
+    rows, which hold their whole pool (stage 1's Kraken 1x "counts" runs and R), by the same code and the same
+    thresholds as run 1. The app suggests a default only if it equals run 1's: the same (type, mode, level), or NO
+    DEFAULT on both sides. Otherwise both decisions are reported, and the default is held back for the owner (a C̃
+    tie within 1e-12 or a C̄ tie-break can flip under a 1e-6 match). Z and the other D5 numbers the app shows are
+    N1's. D4's label is run 1's reference label, all three checks from the reference, and the app says so: its
+    Binance and 2x checks need stage 2, which N1 does not run. D6 is run 1's, and "counts" stays in force
+    (section 13).
+  - **A pair outside the rule** is logged and triaged, and the rerun goes on. It stands as a documented engine
+    difference only if, at the first close where a decision differs, one of these holds:
+    - **a brake line:** the reference's V sits within (1e-9 + `unit_step_bound`) × V of the line that decided it
+      (a stop line, or line B's activation). Buy-back signals read I and calendar time only, which are the same on
+      both engines;
+    - **a band or limit of the tool copy** (hold-mix-fees' L4 reading): NautilusTrader hands the rule weights to 12
+      decimals (TESTING.md #83 (d)). The engines' weight difference at the deciding close (the coin's for its band
+      or coin limit, the larger of the two for the cash limit) is within `TOL` plus `unit_step_bound` at that row,
+      and the reference's weight sits within that same distance of the line;
+    - **a round-off leg:** NautilusTrader did not send a leg of at most `MIN_LEG` of the wallet (#83 (b), #87,
+      #88), and from that fill on the books differ by that fill's cost alone, within the match rule.
+    - **Otherwise** the gap does not stand, and its setting's app numbers (294 runs) are MISSING. A gap that stands
+      is listed with its effect on its setting's numbers.
+  - **Stops** (exit 3, nothing reported, every block that returned kept):
+    - a reference run one ulp off run 1's row, or raising;
+    - a Nautilus consistency error (a fee off the model, a charged re-cut, an overdraw, the engine stopping early);
+    - `protect`'s checks failing on a Nautilus run. `check_book` runs at `TOL` (1e-9) plus the run's largest
+      `unit_step_bound`, every order read as a target order, as TESTING.md #105 read `nautilus_dollars`: its 1e-12
+      default would stop a correct run, since one 1e-12-unit step at about 60,000 USD a coin is about 1.2e-11 of
+      a 5,000 USD wallet. `check_events` and `check_orders` run unchanged: they read the run's own returns,
+      orders and signal. This reading is fixed now, before any NautilusTrader output of the brake is seen;
+    - a lost or doubled pair;
+    - a request past 2023-01-01, or a returned close after it;
+    - panels unlike run 1's;
+    - a pinned file (below) or run 1's records changing during N1;
+    - a crash, recorded and raised.
+    - Not a stop: a failed Nautilus run is logged with its traceback, and its setting's numbers are MISSING.
+  - **Refusals at the start** (nothing written):
+    - a dirty tree;
+    - a commit on which the full and deep tiers and ruff have not passed with a clean tree (stop rule 1, hard rule
+      11). N1 usually runs on a later commit than run 1: if the N1 script, `lab/` or the tests changed after run 1,
+      the tiers run again before N1. N1's start record names its commit and the tier runs;
+    - a pinned file whose SHA-256 is not the one run 1's start record holds (hold-mix-fees' L5 reading): every file
+      of run 1's config hash but PLAN.md, that is its `lab/` files, `config/*.yaml`, `research/protect-gains/run.py`
+      (D1-D6 live there), `pyproject.toml` and `uv.lock`. N1's own start record also hashes the files it adds
+      (`lab/runner/nautilus*.py`, `lab/costs/fees.py`, the rerun script, PLAN.md);
+    - other folders; run 1 not complete, or its table missing or changed; another snapshot or bars hash; the
+      projection; a second N1 without its own dated item.
+  - **Timing:** `--time` on synthetic bars times one 731-row pass on each engine. The projection is the passes run
+    1 logged for the 21,462 runs times that time, and it refuses above 240 CPU-minutes. Run 0 logged 72,291 passes
+    for these runs, about one CPU-hour at hold-mix-fees' NautilusTrader speed.
+  - **Outputs:** `research/protect-gains/nautilus/` holds NAUTILUS.md, the start record's copy, `runs.csv.gz` and
+    the app numbers table. `results/protect-gains/nautilus/rerun0/` holds the full tables. RUNLOG lines go in the
+    study's RUNLOG. The app's numbers are N1's, labelled "Hypothetical: simulated on 2017-2022 prices, in-sample,
+    NautilusTrader, measured costs, the tool at its default (50%, cap 1), without the 10 USD minimum". For a
+    customer who changes the tool's band or cap, the app adds that the numbers were measured with the tool's
+    default band and cap only (section 15).
+  - Validate-window looks used: 0.
 
 ## 12. Allowed range and production notes (`risk-officer`, 2026-11-23)
 
@@ -475,5 +658,7 @@ plain held mix without the tool, and a separate code-breaker review.
 | A1 | 2026-11-23 | the lead | No market data: `run.py --time` on synthetic bars (seed 21) |
 | T1 | 2026-11-23 | the lead | Run 0 on the train window (Kraken and Binance, 2017-2022), commit `5e99d68`: NO DEFAULT for both lines (`RESULTS.md`). No validate or test bar |
 | V1 | 2026-11-23 | the lead | The single validate look (2023-01-02 .. 2024-07-01, commit `d8855c9`): A10/30d DOES NOT HOLD UP; whipsaw PASS ([VALIDATE.md](VALIDATE.md)). No test-window bar |
+| R5 | 2026-12-14 | `quant-researcher` | No market bar. Read: this plan; `run.py`'s pins and amendment checks; `protect.tool_params`; `nautilus_dollars.unit_step_bound`; buy-the-dip's R3 data and earlier-run notes; `config/risk_levels.yaml`'s hold-mix lines; `SNAPSHOT.json`'s id and bars hash; `features.md`'s 2026-12-14 lines; hold-mix-fees' held-back table; run 0's RUNLOG, its `decision.json` header and its `runs.csv` `passes` column (a count, for N1's timing only) |
+| R5 review | 2026-12-14 | `quant-researcher` | No market bar, no result. Applied the review of R5 and N1 (12 findings, none declined). Read: this plan's sections 2, 6, 8, 11, 12, 15 and 16; `protect.check_orders` and `check_book`; `lab.runner.nautilus`'s `TOL` and `MIN_LEG`; `unit_step_bound`'s docstring; `run.py`'s `frozen_paths`; hold-mix-fees' L4 and L5 |
 
 **Validate-window looks used for protect-gains: 1 (V1).**
