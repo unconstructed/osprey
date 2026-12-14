@@ -729,7 +729,19 @@ HMC 12, with this study's names:
   read with 12.2: the rerun also refuses unless `research/hold-mix-fees/run.py` has the SHA-256 that the reported run's
   start record holds, as it does for the `lab/` and `config/` files. The rerun uses `run.py` for the Steady settings,
   the panel checks, the runs it rebuilds and 12.4's comparison, so a change to it after run 0 needs an amendment run of
-  run 0 first (stop rule 7), as 12.2 says. Found by the code review (TESTING.md, the review's row).
+  run 0 first (stop rule 7), as 12.2 says. Found by the code review (TESTING.md #114).
+- **R2 (2026-12-14, the code review of the build, before any run on real data):** `backtest-auditor` reviewed
+  `holdmin.py`, `run.py` and `nautilus_rerun.py` at `837ae6f` (39 breaks); no wrong number in the code, one missing
+  refusal (L5), eight test gaps and three nits, fixed at `871a3b5` (TESTING.md #114). One reading changed with it: the
+  app rule's boom label calls a default that is MISSING on either side MISSING, not moved (section 9.3 labels a moved
+  default only); `INTERPRETATIONS["app_rule"]` says so. The amendment-run reader's nit (earlier runs read from
+  `results/` only) stays open until an amendment run is needed.
+- **A1 (2026-12-14, `run.py --time` on synthetic bars, 30 repetitions, on `871a3b5` with the machine idle):** 180.3
+  CPU-minutes for run 0's grid, under 300; about 45 minutes on 4 workers. (The builder's 279.8 on 2026-12-13 was
+  measured while test runs shared the machine.)
+- **A1-N1 (2026-12-14, `nautilus_rerun.py --time` on synthetic bars, same commit, machine idle):** 158.1 CPU-minutes
+  for the 250,560 pairs, under 480 (L3); about 40 minutes on 4 workers. (The builder's 232.2 was measured on a busy
+  machine.)
 
 ## 15. Code to build, and its tests (TESTING.md section 7, hard rule 11)
 
