@@ -72,6 +72,7 @@ import re
 import sys
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
@@ -296,7 +297,9 @@ class Grid:
         return R.jsonable({**asdict(self), "counts": expected_counts(self)})
 
 
-PLAN_GRID = Grid(mixes=tuple(H.MIXES), windows={s: tuple(k for k, _, _ in H.rolling_windows(s)) for s in H.SOURCES})
+PLAN_GRID = Grid(
+    mixes=tuple(H.MIXES), windows={s: tuple(k for k, _, _ in H.rolling_windows(s)) for s in H.SOURCES}
+)
 FAST = Grid(  # dry runs (a synthetic run 0 must hold these runs)
     mixes=((0.78, 0.5),),
     windows={"KRAKEN": (0,), "BINANCE": (59,)},
@@ -423,7 +426,9 @@ def config_hash(hashes: Mapping[str, str | None]) -> str:
 
 def reported_run(entries: Sequence[Mapping]) -> int:
     """READINGS['reported_run']: the last real run.py run started in run.py's RUNLOG, ended 'complete'."""
-    starts = [e for e in entries if e.get("script") == R.SCRIPT and "event" not in e and e.get("data") == "real"]
+    starts = [
+        e for e in entries if e.get("script") == R.SCRIPT and "event" not in e and e.get("data") == "real"
+    ]
     if not starts:
         raise Refusal("run.py's RUNLOG holds no real run: run 0 first")
     j = starts[-1].get("run")
@@ -481,7 +486,9 @@ def run0_values(run0_dir: Path, ids: Sequence[str]) -> dict[str, tuple[str, floa
         raise Refusal(f"the reported run holds no run {missing[:3]} ({len(missing)} of the list missing)")
     bad = table.loc[table["status"] != H.OK, "run_id"].tolist()
     if bad:
-        raise Refusal(f"the reported run's runs {bad[:3]} failed: they need an amendment run of run 0 first (12.2)")
+        raise Refusal(
+            f"the reported run's runs {bad[:3]} failed: they need an amendment run of run 0 first (12.2)"
+        )
     return {
         r.run_id: (str(r.path_hash), float(r.max_drawdown), float(r.fees_pct_per_year))
         for r in table.itertuples(index=False)
@@ -515,24 +522,31 @@ def request_guard(loader: Callable | None) -> Callable:
     return call
 
 
-def load_panels(catalog_dir: Path, config_dir: Path | None, loader: Callable | None) -> dict[str, pd.DataFrame]:
+def load_panels(
+    catalog_dir: Path, config_dir: Path | None, loader: Callable | None
+) -> dict[str, pd.DataFrame]:
     """Both panels through :func:`request_guard` and ``run.py``'s ``load_study_panel`` (a returned close after
     2023-01-01 is stop rule 3; any other refusal of the bars stop rule 5)."""
     return {
-        source: R.load_study_panel(source, catalog_dir=catalog_dir, config_dir=config_dir,
-                                   loader=request_guard(loader))  # fmt: skip
+        source: R.load_study_panel(
+            source, catalog_dir=catalog_dir, config_dir=config_dir, loader=request_guard(loader)
+        )  # fmt: skip
         for source in H.SOURCES
     }
 
 
-def check_panels(panels: Mapping[str, pd.DataFrame], run0_panels: Mapping, snapshot: Mapping, synthetic: bool) -> None:
+def check_panels(
+    panels: Mapping[str, pd.DataFrame], run0_panels: Mapping, snapshot: Mapping, synthetic: bool
+) -> None:
     """Section 3's checks (``run.py``'s ``check_panel``) and the reported run's recorded rows and panel hash (stop
     rule 2)."""
     for source in H.SOURCES:
         R.check_panel(source, panels[source], snapshot, synthetic)
         mine, theirs = R.panel_record(panels[source]), run0_panels.get(source, {})
         if (mine["rows"], mine["hash"]) != (theirs.get("rows"), theirs.get("hash")):
-            raise Stop("2", f"{source}: rows {mine['rows']} and panel hash {mine['hash'][:16]} are not the run's")
+            raise Stop(
+                "2", f"{source}: rows {mine['rows']} and panel hash {mine['hash'][:16]} are not the run's"
+            )
 
 
 def windows_of(grid: Grid) -> dict[tuple[str, str, int], tuple[pd.Timestamp, pd.Timestamp]]:
@@ -568,7 +582,9 @@ def swap_sizes(res: pd.DataFrame) -> dict:
     by = {t + 1: i for i, t in enumerate(orders)}
     out = {"min_swap_brf_usd": math.inf, "min_swap_limit_usd": math.inf, "min_swap_forced_usd": math.inf}
     fills = a["fills"]
-    for bar, asset, usd in zip(fills["bar"].tolist(), fills["asset"].tolist(), fills["usd"].tolist(), strict=True):
+    for bar, asset, usd in zip(
+        fills["bar"].tolist(), fills["asset"].tolist(), fills["usd"].tolist(), strict=True
+    ):
         i = by[int(bar)]
         if forced[i, pf.ASSETS.index(str(asset))]:
             key = "min_swap_forced_usd"
@@ -655,7 +671,9 @@ def priced_copy(res: pd.DataFrame, costs: Costs) -> pd.DataFrame:
     fills = res.attrs["fills"]
     usd = fills["usd"].to_numpy(dtype=float)
     model = np.array([u * costs.rate(u) + costs.gas_usd_per_trade for u in usd.tolist()], dtype=float)
-    v_open = usd / np.abs(fills["weight_after"].to_numpy(dtype=float) - fills["weight_before"].to_numpy(dtype=float))
+    v_open = usd / np.abs(
+        fills["weight_after"].to_numpy(dtype=float) - fills["weight_before"].to_numpy(dtype=float)
+    )
     cost = [0.0] * len(res)
     for t, part in zip(fills["bar"].tolist(), (model / v_open).tolist(), strict=True):
         cost[int(t)] += part
@@ -903,7 +921,9 @@ def deciding_inputs(params: Mapping, ref: pd.DataFrame, nt: pd.DataFrame, t: int
     return bool(differ) and all(x["within"] for x in differ), differ
 
 
-def triage(params: Mapping, ref: pd.DataFrame, nt: pd.DataFrame, t: int, piece: pd.DataFrame, capital: float) -> dict:
+def triage(
+    params: Mapping, ref: pd.DataFrame, nt: pd.DataFrame, t: int, piece: pd.DataFrame, capital: float
+) -> dict:
     """12.2's triage of a pair whose decisions first differ at close t: (a), (b) and (c) (READINGS['triage'])."""
     slack = NK.unit_step_bound(nt, piece, capital)
     d = np.abs(ref["ret"].to_numpy(dtype=float)[: t + 1] - nt["ret"].to_numpy(dtype=float)[: t + 1])
@@ -951,17 +971,18 @@ FAILURE_COLUMNS = ("run_id", "source", "scope", "window", "error", "traceback")
 def frame(rows: list[dict], columns: Sequence[str] = RUN_COLUMNS) -> pd.DataFrame:
     """Stable dtypes whatever failed: UTC microsecond times, int64 keys, object text and flags (None where a failed
     pair has none), float64 for the rest."""
-    out = pd.DataFrame(rows, columns=list(columns))
-    for col in out.columns:
+    raw = pd.DataFrame(rows, columns=list(columns))
+    out = {}
+    for col in raw.columns:
         if col in TIME_COLUMNS:
-            out[col] = pd.to_datetime(out[col], utc=True).astype("datetime64[us, UTC]")
+            out[col] = pd.to_datetime(raw[col], utc=True).astype("datetime64[us, UTC]")
         elif col in INT_COLUMNS:
-            out[col] = out[col].astype("int64")
+            out[col] = raw[col].astype("int64")
         elif col in TEXT_COLUMNS or col in BOOL_COLUMNS:
-            out[col] = out[col].astype(object).where(out[col].notna(), None)
+            out[col] = raw[col].astype(object).where(raw[col].notna(), None)
         else:
-            out[col] = out[col].astype("float64")
-    return out
+            out[col] = raw[col].astype("float64")
+    return pd.DataFrame(out, index=raw.index)
 
 
 _CTX: dict = {}
@@ -979,7 +1000,9 @@ def _reference(rid: str, params, piece, costs, b, wait, zero) -> tuple[pd.DataFr
     got = (measures["path_hash"], float(measures["max_drawdown"]), float(measures["fees_pct_per_year"]))
     for name, x, y in zip(("path_hash", "F", "customer fees"), got, zero, strict=True):
         if not x == y:
-            raise Stop("5", f"{rid}: the fresh reference run's {name} {x!r} is not the reported run's {y!r} (12.2)")
+            raise Stop(
+                "5", f"{rid}: the fresh reference run's {name} {x!r} is not the reported run's {y!r} (12.2)"
+            )
     return res, measures
 
 
@@ -1170,7 +1193,7 @@ def check_counts(runs: pd.DataFrame, grid: Grid) -> dict:
     if got != want:
         lost = sorted(set(want) - set(got))
         extra = sorted(set(got) - set(want))
-        twice = sorted({i for i in got if got.count(i) > 1})
+        twice = sorted(i for i, n in Counter(got).items() if n > 1)
         raise Stop("5", f"{len(got)} pairs logged, expected {len(want)}: lost {lost[:3]}, extra {extra[:3]}, "
                         f"twice {twice[:3]} (hard rule 8)")  # fmt: skip
     return {"pairs": len(got), **expected_counts(grid)}
@@ -1186,15 +1209,15 @@ _SCOPE_ORDER = {"rolling": 0, "full": 1}
 def pool_order(rows: pd.DataFrame) -> pd.DataFrame:
     """READINGS['pools']: Kraken before Binance, wallet rising, 1x before 2x, rolling before full, window rising, no
     reset before 365."""
-    keys = {
-        "_k0": rows["source"].map(_SOURCE_ORDER).to_numpy(),
-        "_k1": rows["V"].to_numpy(dtype=float),
-        "_k2": rows["cost"].map(_COST_ORDER).to_numpy(),
-        "_k3": rows["scope"].map(_SCOPE_ORDER).to_numpy(),
-        "_k4": rows["window"].to_numpy(),
-        "_k5": rows["R"].fillna(-1.0).to_numpy(dtype=float),
-    }
-    return rows.assign(**keys).sort_values(list(keys), kind="stable").drop(columns=list(keys))
+    keys = (
+        rows["source"].map(_SOURCE_ORDER).to_numpy(),
+        rows["V"].to_numpy(dtype=float),
+        rows["cost"].map(_COST_ORDER).to_numpy(),
+        rows["scope"].map(_SCOPE_ORDER).to_numpy(),
+        rows["window"].to_numpy(),
+        rows["R"].fillna(-1.0).to_numpy(dtype=float),
+    )
+    return rows.iloc[np.lexsort(keys[::-1])]  # stable: the first key decides first
 
 
 def _failed(rows: pd.DataFrame) -> bool:
@@ -1366,8 +1389,11 @@ def defaults_block(runs: pd.DataFrame, limit, returns: Mapping, run0_decision: M
         for name, bracket in app["brackets"].items():
             mine[name] = {
                 "default": bracket["default"],
+                "margin": bracket["margin"],
                 "boom": app["boom"]["labels"][name],
-                "N_G": {f"{b:g}": {"value": v, "shown": shown_n_g(v, limit)} for b, v in bracket["N_G"].items()},
+                "N_G": {
+                    f"{b:g}": {"value": v, "shown": shown_n_g(v, limit)} for b, v in bracket["N_G"].items()
+                },
             }
     theirs = run0_decision.get("app_rule") if isinstance(run0_decision, Mapping) else None
     if not isinstance(theirs, Mapping):
@@ -1380,8 +1406,11 @@ def defaults_block(runs: pd.DataFrame, limit, returns: Mapping, run0_decision: M
             for n, br in (theirs.get("brackets") or {}).items():
                 d = br["default"]
                 b[n] = (d["band"], d["cap"], d["label"], (theirs.get("boom") or {}).get("labels", {}).get(n))
-        same = a == R.jsonable(b) or a == b
-        differ = "" if same else {"rerun": a, "reported_run": b}
+        a, b = (json.loads(json.dumps(R.jsonable(x), sort_keys=True)) for x in (a, b))  # one form for both
+        same = a == b
+        margins = {"rerun": {n: m["margin"] for n, m in mine.items()},
+                   "reported_run": {n: br.get("margin") for n, br in (theirs.get("brackets") or {}).items()}}  # fmt: skip
+        differ = "" if same else {"rerun": a, "reported_run": b, "margins": R.jsonable(margins)}
     return {"app_rule": app, "brackets": mine, "same_as_reported_run": same, "difference": differ}
 
 
@@ -1409,11 +1438,21 @@ def match_record(runs: pd.DataFrame, grid: Grid) -> dict:
         "standing_gaps": int(len(standing)),
         "failing_gaps": int(len(failing)),
         "standing": touched(standing),
-        "gap_runs": [{"run_id": r["run_id"], "stands": r["gap_stands"], "inputs": r["gap_inputs"]}
-                     for r in gaps.head(50).to_dict("records")],  # fmt: skip
-        "largest": {col: (float(np.nanmax(ok[col].to_numpy(dtype=float))) if len(ok) else None)
-                    for col in (*GAP_KEYS, "ret_gap", "ret_excess", "recut_excess", "bound_largest",
-                                "leg_cost_gap_usd")},  # fmt: skip
+        "gap_runs": [
+            {"run_id": r["run_id"], "stands": r["gap_stands"], "inputs": r["gap_inputs"]}
+            for r in gaps.head(50).to_dict("records")
+        ],  # fmt: skip
+        "largest": {
+            col: (float(np.nanmax(ok[col].to_numpy(dtype=float))) if len(ok) else None)
+            for col in (
+                *GAP_KEYS,
+                "ret_gap",
+                "ret_excess",
+                "recut_excess",
+                "bound_largest",
+                "leg_cost_gap_usd",
+            )
+        },  # fmt: skip
     }
 
 
@@ -1478,7 +1517,9 @@ def measure_throughput(limits: Mapping, config_dir: Path | None, reps: int) -> d
                         t0 = time.perf_counter()
                         mc_fall(nt["ret"])
                         mc.append(time.perf_counter() - t0)
-                cases.append({"mix": [s, f], "book": book, "rows": rows, "seconds": float(np.median(seconds))})
+                cases.append(
+                    {"mix": [s, f], "book": book, "rows": rows, "seconds": float(np.median(seconds))}
+                )
     per = {rows: max(c["seconds"] for c in cases if c["rows"] == rows) for rows in (365, len(panel))}
     n = expected_counts(PLAN_GRID)
     mc_s = float(np.median(mc))
@@ -1546,7 +1587,9 @@ def check_layout(out: Path, k: int, data: str, synthetic: bool) -> None:
         raise Refusal(f"--rerun {k}: one real rerun (0) and at most {MAX_RERUNS} more (12.6 (f))")
     if (Path(out) / f"rerun{k}").exists():
         raise Refusal(f"{Path(out) / f'rerun{k}'} exists: a rerun is never resumed (12.6 (f))")
-    starts = [e for e in R.runlog_entries(runlog_path(out, synthetic)) if "event" not in e and e.get("data") == data]
+    starts = [
+        e for e in R.runlog_entries(runlog_path(out, synthetic)) if "event" not in e and e.get("data") == data
+    ]
     if any(e.get("rerun") == k for e in starts):
         raise Refusal(f"the RUNLOG already records {data} rerun {k}: a rerun runs once (12.6 (f))")
     if k and not any(e.get("rerun") == k - 1 for e in starts):
@@ -1582,7 +1625,9 @@ def start_guards(args) -> dict:
     snapshot = R.read_snapshot(catalog_dir, synthetic)
     if not synthetic and snapshot["snapshot_id"] != run0["start"].get("snapshot", {}).get("snapshot_id"):
         raise Refusal("the catalog's snapshot is not the one the reported run read (12.6 (b))")
-    steady = R.steady_settings(config_dir, synthetic)  # a real rerun refuses unless as section 13 needs (12.6 (d))
+    steady = R.steady_settings(
+        config_dir, synthetic
+    )  # a real rerun refuses unless as section 13 needs (12.6 (d))
     limits = steady["limits"]
     costs = R.cost_models(config_dir, WALLETS)
     try:
@@ -1611,7 +1656,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--run0-dir", default=str(DEFAULT_RUN0))
     ap.add_argument("--catalog-dir", default=str(DEFAULT_CATALOG))
     ap.add_argument("--config-dir", default=None)
-    ap.add_argument("--rerun", type=int, default=0, metavar="K", help="rerun K (0; 1 or 2 under a dated item)")
+    ap.add_argument(
+        "--rerun", type=int, default=0, metavar="K", help="rerun K (0; 1 or 2 under a dated item)"
+    )
     ap.add_argument("--workers", type=int, default=4, help="spawned worker processes (default 4)")
     ap.add_argument("--synthetic", type=int, default=None, metavar="SEED", help="dry run on synthetic bars")
     ap.add_argument("--time", action="store_true", help="only the timing, into --out-dir (a scratch folder)")
@@ -1746,13 +1793,19 @@ def run(args) -> int:
     def end(status: str, event: str, **extra) -> None:
         summary.update(status=status, runtime_s=time.time() - t0, **extra)
         R.write_json(run_dir / "summary.json", summary)
-        R.append_runlog(log, {"utc": R.utc_now(), "script": SCRIPT, "rerun": k, "data": g["data"], "event": event})
+        R.append_runlog(
+            log, {"utc": R.utc_now(), "script": SCRIPT, "rerun": k, "data": g["data"], "event": event}
+        )
 
     try:
         results = rerun(g, args, run_dir, summary)
         end_checks(g)
         packed = csv_bytes(results["runs"])
-        full = {"rows": int(len(results["runs"])), "bytes": len(packed), "sha256": hashlib.sha256(packed).hexdigest()}
+        full = {
+            "rows": int(len(results["runs"])),
+            "bytes": len(packed),
+            "sha256": hashlib.sha256(packed).hexdigest(),
+        }
         tracked = packed
         if len(packed) > COMMIT_LIMIT_BYTES:
             tracked = csv_bytes(results["runs"][results["runs"]["cost"].to_numpy() == "1x"])

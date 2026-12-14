@@ -537,14 +537,17 @@ def tracked_dir(out: Path, synthetic: bool) -> Path:
 
 
 def amendment_row_present(plan_text: str, k: int) -> bool:
-    """PLAN.md section 13's list of amendments (from the line starting ``**Amendments.**`` to the line starting
-    ``**Deviations.**``) holds a line starting with ``- **Amendment run k``."""
+    """PLAN.md section 14's list of amendments (from the line starting ``**Amendments.**`` to the next ``## ``
+    heading, or to a line starting ``**Deviations.**`` if one comes first) holds a line starting with ``- **Amendment
+    run k``. This plan has no ``**Deviations.**`` line (TESTING.md #112: requiring one refused every real amendment
+    run)."""
     start = re.search(r"^\*\*Amendments\.\*\*", plan_text, re.MULTILINE)
-    end = re.search(r"^\*\*Deviations\.\*\*", plan_text, re.MULTILINE)
-    if start is None or end is None or end.start() < start.start():
+    if start is None:
         return False
-    pattern = re.compile(rf"^- \*\*Amendment run {k}\b", re.MULTILINE)
-    return bool(pattern.search(plan_text[start.start() : end.start()]))
+    ends = [re.compile(r"^## ", re.MULTILINE), re.compile(r"^\*\*Deviations\.\*\*", re.MULTILINE)]
+    stops = [m.start() for m in (e.search(plan_text, start.end()) for e in ends) if m is not None]
+    section = plan_text[start.start() : min(stops, default=len(plan_text))]
+    return bool(re.search(rf"^- \*\*Amendment run {k}\b", section, re.MULTILINE))
 
 
 # ------------------------------------------------------------------------------------------- start guards

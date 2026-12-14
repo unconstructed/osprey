@@ -1020,3 +1020,21 @@ def test_a_runs_csv_with_a_row_missing_stops_the_run(tmp_path, monkeypatch, tiny
     monkeypatch.setattr(R, "runs_csv", lambda runs, lob: real(runs, lob).iloc[:-1])
     assert R.main(dry(tmp_path / "o")) == 3
     _stopped(tmp_path / "o", "8", capsys, "runs.csv.gz has")
+
+
+def test_the_amendment_row_is_read_in_section_14_s_list():
+    """#112: the plan's amendments list runs from ``**Amendments.**`` to the next ``## `` heading (this plan has no
+    ``**Deviations.**`` line); a real ``--amendment k`` needs its row there and only there."""
+    plan = (STUDY_DIR / "PLAN.md").read_text()
+    assert "**Deviations.**" not in plan and "- **Amendment run 1" not in plan
+    head, tail = plan.split("\n## 15.", 1)
+    row = "- **Amendment run 1 (2027-01-01):** a stand-in row."
+    assert R.amendment_row_present(f"{head}\n{row}\n\n## 15.{tail}", 1)
+    assert not R.amendment_row_present(f"{head}\n{row}\n\n## 15.{tail}", 2)
+    assert not R.amendment_row_present(plan, 1)
+    assert not R.amendment_row_present(f"{head}\n\n## 15.{tail}\n{row}\n", 1)  # after the next heading
+    before = plan.replace("**Amendments.**", f"{row}\n\n**Amendments.**", 1)
+    assert not R.amendment_row_present(before, 1)  # before the list
+    with_dev = f"{head}\n**Deviations.** None.\n{row}\n\n## 15.{tail}"
+    assert not R.amendment_row_present(with_dev, 1)  # a Deviations line ends the list where there is one
+    assert not R.amendment_row_present(plan.replace("**Amendments.**", "Amendments."), 1)
