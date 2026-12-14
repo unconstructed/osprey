@@ -162,3 +162,19 @@ def test_validate_dry_run(dry, tmp_path):
     assert R.main(["--fast", "--validate", "--out-dir", str(out)]) == 0
     v = json.loads((out / "validate.json").read_text())["validate"]
     assert v["theta_final"] == d["theta_final"] and v["span"][0].startswith("1980-01-01")  # synthetic bdays include holidays
+
+
+def test_a_rerun_needs_the_previous_run_s_crash_and_its_amendment(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "git_state", lambda: {"commit": "x", "dirty": False})
+    monkeypatch.setattr(R, "HERE", tmp_path)
+    (tmp_path / "PLAN.md").write_text("plan\n")
+    log = tmp_path / "RUNLOG.jsonl"
+    log.write_text(json.dumps({"event": "run0_start"}) + "\n")
+    assert R.main(["--run", "1"]) == 2  # no crash or stop after run 0's start
+    log.write_text(log.read_text() + json.dumps({"event": "crash"}) + "\n")
+    assert R.main(["--run", "1"]) == 2  # no amendment M3
+    assert R.main(["--run", "-1"]) == 2 and R.main(["--run", "1", "--validate"]) == 2
+    (tmp_path / "run0" / "s" / "returns").mkdir(parents=True)
+    for i in range(3):
+        (tmp_path / "run0" / "s" / "returns" / f"{i}.parquet").write_text("")
+    assert R.prior_trials(tmp_path, 1) == 3 and R.prior_trials(tmp_path, 0) == 0

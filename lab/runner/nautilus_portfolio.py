@@ -95,7 +95,6 @@ from lab.runner.nautilus import (
     USDX,
     VENUE,
     NautilusRunError,
-    _affordable,
     _units,
 )
 from lab.runner.portfolio import _fills_frame, panel_assets
@@ -254,7 +253,7 @@ class _Strategy(Strategy):
         cash = Decimal(str(self._account().balance_total(USDX).as_decimal()))
         for a, more, recut in self.buys:
             o, fee = self.opens[a][t], 0.0 if recut else legs[a][1]
-            qty = _units(min(Decimal(repr(more)), _affordable(Money(cash, USDX), fee, o)))
+            qty = _units(min(Decimal(repr(more)), affordable(cash, fee, o)))
             if self._send(t, a, OrderSide.BUY, qty, recut):
                 cash -= Decimal(str(qty)) * Decimal(str(Price(o, PRECISION))) + Decimal(
                     str(Money(fee, USDX).as_decimal())
@@ -286,6 +285,17 @@ class _Strategy(Strategy):
 
     def on_order_rejected(self, event) -> None:
         self.problems.append(f"order rejected: {event}")
+
+
+def affordable(cash: Decimal, fee: float, open_price: float) -> Decimal:
+    """The most units ``cash`` (the account's exact balance) can buy at the open after ``fee``, in the engine's
+    fixed point: the price and the fee as Nautilus rounds them, one step held back for the notional's rounding.
+    ``nautilus._affordable`` takes a ``Money``, and ``Money(Decimal)`` goes through a float: for a balance in the
+    tens of thousands or more that can round the cash UP by more than one step, so a full buy overdrew the account
+    by up to about 1e-10 USD (TESTING.md #93). The cash stays a Decimal here."""
+    price = Decimal(str(Price(open_price, PRECISION)))
+    paid = Decimal(str(Money(fee, USDX).as_decimal())) + _STEP
+    return (cash - paid) / price
 
 
 def _quotes(opens, closes, index, iids) -> list[QuoteTick]:

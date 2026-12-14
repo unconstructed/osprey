@@ -239,7 +239,12 @@ def git_state() -> dict:
 
 # ---------- the run ----------
 
-def train(bars, snapshot_id, cfg: Settings, out: Path, costs: StockCosts, log=print) -> dict:
+def prior_trials(root: Path, run: int) -> int:
+    """Trials logged by the earlier runs' searches (hard rule 8: they stay counted in the strict DSR)."""
+    return sum(len(list((root / f"run{k}").glob("*/returns/*.parquet"))) for k in range(run))
+
+
+def train(bars, snapshot_id, cfg: Settings, out: Path, costs: StockCosts, log=print, prior_trials: int = 0) -> dict:
     if bars.index[-1] >= pd.Timestamp(f"{cfg.last_year + 1}-01-01", tz="UTC"):
         raise Stop("a bar after the train window's last year was read (stop rule, M2 item 15)")
     folds = make_folds(bars.index, cfg)
@@ -345,7 +350,7 @@ def train(bars, snapshot_id, cfg: Settings, out: Path, costs: StockCosts, log=pr
     s_sharpe = sharpe(s)
     plateau_holds = bool(s_sharpe > 0 and all(v >= 0.7 * s_sharpe for v in plateau.values()))
     # strict DSR: every search trial plus every counted run
-    n_search = sum(w["total_trials"] for w in seeds.values()) + len(final)
+    n_search = sum(w["total_trials"] for w in seeds.values()) + len(final) + prior_trials
     trial_sharpes = []
     from lab.search.study import load_trial_returns
     for st_name in wf["studies"]:
@@ -430,7 +435,7 @@ def train(bars, snapshot_id, cfg: Settings, out: Path, costs: StockCosts, log=pr
         "folds": [{"test_start": str(bars.index[f.test[0]].date()), "test_end": str(bars.index[f.test[-1]].date()),
                    "train_rows": len(f.train)} for f in folds],
         "report": {k: (float(v) if isinstance(v, (int, float, np.floating)) else v) for k, v in rep.items()},
-        "counts": {"search_trials": n_search, "counted_runs": n_counted},
+        "counts": {"search_trials": n_search, "counted_runs": n_counted, "prior_run_trials": prior_trials},
     }
 
 
@@ -470,6 +475,8 @@ def main(argv=None) -> int:
     ap.add_argument("--fast", action="store_true", help="synthetic dry run (tests)")
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--validate", action="store_true")
+    ap.add_argument("--run", type=int, default=0, help="run number; run k >= 1 needs run k-1's crash or stop in "
+                    "the RUNLOG and its PLAN.md amendment (M3 for run 1)")
     args = ap.parse_args(argv)
     if args.fast and not args.out_dir:
         print("a --fast dry run needs --out-dir outside the repo", file=sys.stderr)
@@ -478,7 +485,11 @@ def main(argv=None) -> int:
         print("a dry run never writes into the repo", file=sys.stderr)
         return 2
     cfg = FAST if args.fast else Settings()
-    out = Path(args.out_dir) if args.out_dir else DEFAULT_OUT / ("validate" if args.validate else "run0")
+    if args.run < 0 or (args.run and args.validate):
+        print("--run must be >= 0, and not with --validate", file=sys.stderr)
+        return 2
+    run_name = f"run{args.run}"
+    out = Path(args.out_dir) if args.out_dir else DEFAULT_OUT / ("validate" if args.validate else run_name)
     runlog = HERE / "RUNLOG.jsonl"
     record_dir = out if args.fast else HERE
     costs = StockCosts.from_yaml()
@@ -488,10 +499,19 @@ def main(argv=None) -> int:
             print("the git tree is dirty: commit first (hard rule 7)", file=sys.stderr)
             return 2
         done = runlog.read_text().splitlines() if runlog.exists() else []
-        kind = "validate" if args.validate else "run0"
-        if any(json.loads(line).get("event") == f"{kind}_start" for line in done):
+        kind = "validate" if args.validate else run_name
+        events = [json.loads(line) for line in done]
+        if any(e.get("event") == f"{kind}_start" for e in events):
             print(f"{kind} already started once (RUNLOG): it runs once", file=sys.stderr)
             return 2
+        if args.run:
+            starts = [i for i, e in enumerate(events) if e.get("event") == f"run{args.run - 1}_start"]
+            ended = starts and any(e.get("event") in ("crash", "stop") for e in events[starts[-1] + 1 :])
+            row = f"**M{args.run + 2} " in (HERE / "PLAN.md").read_text()
+            if not (ended and row):
+                print(f"run {args.run} needs run {args.run - 1}'s crash or stop in the RUNLOG and amendment "
+                      f"M{args.run + 2} in PLAN.md", file=sys.stderr)
+                return 2
         if args.validate and not (HERE / "summary.json").exists():
             print("the validate look needs run 0's summary.json first", file=sys.stderr)
             return 2
@@ -510,7 +530,8 @@ def main(argv=None) -> int:
             name = "validate.json"
         else:
             bars, snap = (synthetic_panel(), "synthetic") if args.fast else real_panel("2014-12-31")
-            result = train(bars, snap, cfg, out, costs)
+            result = train(bars, snap, cfg, out, costs, prior_trials=prior_trials(out.parent, args.run)
+                           if not args.fast else 0)
             result["snapshot"] = snap
             result["settings"] = asdict(cfg)
             name = "summary.json"

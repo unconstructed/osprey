@@ -211,3 +211,13 @@ later gains in the same calendar year only), against buy-and-hold taxed once at 
   15. **Stops.** A bar after 2014-12-31 read before the validate look; a Nautilus / reference difference above 1e-9;
       a changed hashed file (the plan, `trendswitch.py`, the study script, the config files) during a run. A stop is
       recorded and nothing is reported.
+- **M3 (2026-12-14, after run 0 crashed; no result of run 0 was read).** Run 0 (commit `97fad07`) finished both
+  searches and the final study and re-ran S on NautilusTrader (equal to the reference within 1e-9), then crashed in
+  the B3 random-timing copies: NautilusTrader refused a fill that would have left the cash account at -1.0e-10 USD.
+  The cause is an engine bug, not the rule: the multi-asset runner capped each buy using `Money(cash)`, which
+  rounds the exact balance through a float and, for a book of tens of thousands of dollars or more, can round it UP
+  by more than the one 1e-12 step it held back (TESTING.md #93; 27 of the 1,000 B3 copies hit it). Fixed in
+  `lab/runner/nautilus_portfolio.py` with a regression test. Only the crash's traceback and, for the diagnosis, the
+  B3 copies' pass or fail were looked at; no Sharpe, fall or gate value of run 0 was printed or read. **Run 1** reruns
+  the whole plan unchanged (same settings, seeds and data) into `results/trend-switch-stocks/run1/`; run 0's 5,800
+  logged search trials stay counted in the strict Deflated Sharpe (`prior_run_trials`), as hard rule 8 asks.

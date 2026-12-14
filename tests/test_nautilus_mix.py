@@ -328,3 +328,44 @@ def test_a_panel_from_1926_runs_and_equals_the_same_bars_dated_from_2000():
     assert list(nt.index) == list(old)
     np.testing.assert_array_equal(nt.attrs["trade_returns"], nt_new.attrs["trade_returns"])
     assert list(nt.attrs["fills"]["ts"]) == list(old[nt.attrs["fills"]["bar"].to_numpy()])
+
+
+def test_a_full_buy_from_a_large_balance_never_overdraws_the_cash():
+    """#93: Money(Decimal) goes through a float, which can round a balance in the tens of thousands up by more than
+    one 1e-12 step; the buy cap must use the exact balance. Seen in trend-switch-stocks run 0 (a B3 copy)."""
+    from decimal import Decimal
+
+    from nautilus_trader.model import Money, Price
+
+    from lab.runner.nautilus import PRECISION, USDX, _affordable, _units
+    from lab.runner.nautilus_portfolio import affordable
+
+    cash, fee, o = Decimal("44912.081369210869152"), 22.46794869741507, 5244.58577409387
+    price = Decimal(str(Price(o, PRECISION)))
+    paid_fee = Decimal(str(Money(fee, USDX).as_decimal()))
+    old = _units(_affordable(Money(cash, USDX), fee, o)).as_decimal()
+    new = _units(affordable(cash, fee, o)).as_decimal()
+    assert cash - old * price - paid_fee < 0  # the float round trip overdrew (the bug)
+    assert cash - new * price - paid_fee >= 0
+    # end to end: a book of about 3 million switching all in and all out every week, against the reference
+    import dataclasses
+
+    from lab.costs.stocks import StockCosts
+    from lab.data.stocks import close_times
+    from lab.runner import trendswitch
+
+    rng = np.random.default_rng(36)
+    n = 400
+    idx = close_times(pd.bdate_range("2001-01-01", periods=n))
+
+    def fr(c):
+        return pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "volume": 0.0}, index=idx)
+
+    bars = pf.make_mix_panel(
+        {"MKT": fr(5000 * np.cumprod(1 + rng.normal(0.0003, 0.012, n))),
+         "TBILL": fr(250 * np.cumprod(np.full(n, 1.0001)))}, snapshot_id="synthetic")
+    shares = np.where((np.arange(n) // 7) % 2 == 0, 1.0, 0.0)
+    costs = dataclasses.replace(StockCosts.from_yaml(), capital_usd=2966385.561876765)
+    ref = trendswitch.run_shares(shares, bars, costs)
+    nau = npf.run(trendswitch.run_shares, shares, bars, costs)
+    assert np.abs(ref["ret"].to_numpy() - nau["ret"].to_numpy()).max() <= npf.TOL
