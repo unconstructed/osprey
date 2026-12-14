@@ -105,9 +105,16 @@ import pandas as pd
 import yaml
 
 from lab.config import CONFIG_DIR
-from lab.costs.stocks import StockCosts
 from lab.runner.interface import BAR_COLUMNS, WEIGHT_TOL, validate_bars
 from lab.runner.reference import _REQUIRED, Costs, _check_params, _get, _param_float, _param_int, _real
+
+# The stock cost model (lab.costs.stocks.StockCosts) is recognised by its marker ``per_asset = True``, not imported:
+# the finished crypto studies hash every lab module their scripts import (their M14 guard), and a crypto run never
+# runs stock-cost code (TESTING.md #90).
+
+
+def _per_asset(costs) -> bool:
+    return getattr(type(costs), "per_asset", False) is True
 
 __all__ = [
     "ASSETS",
@@ -404,7 +411,7 @@ def _prepare(bars: pd.DataFrame, costs: Costs | None) -> Costs:
 # ------------------------------------------------------------------------------------------------ the engine
 
 
-def _simulate(bars: pd.DataFrame, costs: Costs | StockCosts, decide: Decide) -> pd.DataFrame:
+def _simulate(bars: pd.DataFrame, costs, decide: Decide) -> pd.DataFrame:
     """Run ``decide(t, weights at close t)`` at every close (it returns the target vector, or None for no order).
 
     The order decided at close t fills at the open of t+1, so the decision at the last close is never used. Any
@@ -414,7 +421,7 @@ def _simulate(bars: pd.DataFrame, costs: Costs | StockCosts, decide: Decide) -> 
     """
     assets = panel_assets(bars)
     m = len(assets)
-    stock = isinstance(costs, StockCosts)
+    stock = _per_asset(costs)
     o = [bars[(asset, "open")].to_numpy(dtype=float).tolist() for asset in assets]
     c = [bars[(asset, "close")].to_numpy(dtype=float).tolist() for asset in assets]
     n = len(bars)
@@ -679,13 +686,13 @@ def random_rebalance(params: Mapping, bars: pd.DataFrame, costs: Costs | None = 
 # ------------------------------------------------------------------------------------- rules for any assets
 
 
-def _prepare_mix(bars: pd.DataFrame, costs: Costs | StockCosts | None) -> tuple[tuple[str, ...], Costs | StockCosts]:
+def _prepare_mix(bars: pd.DataFrame, costs) -> tuple[tuple[str, ...], object]:
     """The panel's assets and the cost model. ``costs=None`` reads ``config/costs.yaml`` (the crypto DEX costs, as
     every other rule): a stock run passes ``StockCosts.from_yaml()``."""
     assets = validate_mix_panel(bars)
     if costs is None:
         return assets, Costs.from_yaml()
-    if not isinstance(costs, (Costs, StockCosts)):
+    if not (isinstance(costs, Costs) or _per_asset(costs)):
         raise ValueError(f"costs must be a Costs or StockCosts instance or None, got {type(costs).__name__}")
     return assets, costs
 
@@ -732,7 +739,7 @@ _REBALANCE_MIX_PARAMS = frozenset({"targets", "band", "every", "min_cash", "max_
 
 
 def rebalance_mix(
-    params: Mapping, bars: pd.DataFrame, costs: Costs | StockCosts | None = None
+    params: Mapping, bars: pd.DataFrame, costs=None
 ) -> pd.DataFrame:
     """:func:`rebalance` for any assets: hold ``targets`` and rebalance every leg when drift exceeds a band.
 
@@ -781,7 +788,7 @@ def rebalance_mix(
     return _simulate(bars, costs, decide)
 
 
-def random_mix(params: Mapping, bars: pd.DataFrame, costs: Costs | StockCosts | None = None) -> pd.DataFrame:
+def random_mix(params: Mapping, bars: pd.DataFrame, costs=None) -> pd.DataFrame:
     """:func:`random_rebalance` for any assets (the luck check): ``targets`` (as :func:`rebalance_mix`),
     ``n_rebalances`` (required, int >= 0) and ``seed`` (int >= 0, default 0). Close 0 buys the targets, then
     ``n_rebalances`` distinct closes drawn uniformly from 1..n-2 (the same draw as :func:`random_rebalance`, which
@@ -804,7 +811,7 @@ def random_mix(params: Mapping, bars: pd.DataFrame, costs: Costs | StockCosts | 
     return result
 
 
-def scheduled_mix(params: Mapping, bars: pd.DataFrame, costs: Costs | StockCosts | None = None) -> pd.DataFrame:
+def scheduled_mix(params: Mapping, bars: pd.DataFrame, costs=None) -> pd.DataFrame:
     """Targets that change on given rows: ``schedule`` (required) maps a close's row number (int, 0..n-1) to the
     targets ordered at that close (``{asset: weight}``, as :func:`rebalance_mix`). Each order is the full target
     vector, filled at the next open; between orders the book drifts. The book is all cash until the first listed

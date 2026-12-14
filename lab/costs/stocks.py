@@ -60,6 +60,8 @@ class StockCosts:
     sell_fee_bps: float = 0.0
     stress_multiplier: float = 2.0
     capital_usd: float = 10_000.0
+    # The marker lab/runner/portfolio.py reads to charge per asset and side (it does not import this module).
+    per_asset = True  # a class attribute, not a field
 
     def __post_init__(self) -> None:
         raw = self.half_spread_bps
