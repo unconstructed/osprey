@@ -1,8 +1,9 @@
 # trend-switch-stocks (study S1): pre-registration
 
-**Status: DRAFT, not frozen (2026-12-14).** Written before any return of this study was computed. It freezes when
-the owner answers section 13 and the answers are written in as a dated amendment; nothing in sections 4-11 runs
-before that. Author: quant-researcher role (the lead session, directly, to save tokens), with risk-officer's
+**Status: FROZEN 2026-12-14** after the owner's answers to section 13 ("yes to all", recorded in
+[reports/director/2026-12-14-owner-answers-trend-switch-stocks.md](../../reports/director/2026-12-14-owner-answers-trend-switch-stocks.md)
+and amendment M1, section 14). Written before any return of this study was computed. Later changes are dated
+amendments in section 14, never edits. Author: quant-researcher role (the lead session, directly, to save tokens), with risk-officer's
 budgets as the owner approved them (config/risk_levels_stocks.yaml). Phase 0: [docs/stocks/phase-0.md](../../docs/stocks/phase-0.md).
 
 ## In plain words
@@ -48,9 +49,9 @@ market data, so it sees many crashes (1929-32, 1937, 1973-74, 1987, 2000-02, 200
 - `MKT`: the whole US stock market, dividends reinvested (Kenneth French, CRSP value-weighted), daily from
   1926-07-01. `TBILL`: the 1-month T-bill (French's RF). Both close-only bars from `lab.data.stocks`, snapshot
   `0c56759286bb1629`; a decision at close t fills at close t+1 (a full day late: the cautious choice).
-- **Substitute, pending the owner (section 13, Q1):** phase 0 names SPY and a T-bill fund for 1993+. This plan uses
-  `MKT` and `TBILL` for every year instead (free, one series for the whole century; SPY and the whole market move
-  together very closely). If the owner wants funds, the plan is amended before any run.
+- **Substitute (owner, 2026-12-14, Q1):** phase 0 names SPY and a T-bill fund for 1993+. This study uses `MKT` and
+  `TBILL` for every year instead (free, one series for the whole century; SPY and the whole market move together
+  very closely).
 - Windows (`config/splits_stocks.yaml`): deep 1926-07-01 .. 1992-12-31 and train 1993 .. 2014 are the search data;
   validate 2015 .. 2019 is looked at once (section 9); test 2020+ is opened once by backtest-auditor at sign-off.
 
@@ -90,7 +91,7 @@ At each check close t (frequency c), with S_t the market's close and A_t the mea
 | Rival | What it is |
 |---|---|
 | B1 buy-and-hold | The plain mix, no switching |
-| B2 average-exposure mix | The plain mix scaled to S's average stock share (definition: Q2) |
+| B2 average-exposure mix | One fixed stock share for all of S's span: S's average stock weight over its span (owner, Q2 (a)), rebalanced like the plain mix. Reported beside it, not gated: B2' whose share each calendar year is S's average stock weight over all earlier years of S's span (the first year uses the plain mix's) |
 | B3 random timing | S's own out-spells moved to random dates: the switch schedule shifted in time by a random offset (circular, so the number of switches and the days out are kept), 1,000 draws, seeded. G6's p = share of draws with Sharpe >= S's (ties count against S) |
 | B4 60/40 | 60% stocks, 40% T-bills, monthly rebalance (bonds when Q1 allows) |
 
@@ -98,7 +99,7 @@ At each check close t (frequency c), with S_t the market's close and A_t the mea
 
 | # | Gate | Measured here |
 |---|---|---|
-| G1 | Smaller drops | Worst fall at most 2/3 of B1's in each big fall inside S's span: 1973-74, 1987, 2000-02, 2008-09 (phase 0 names 2000-02, 2008-09, 2020, 2022; the last two are test-window only). 1929-32 and 1937-38 are in fold 0's search data and are reported, not gated |
+| G1 | Smaller drops | Worst fall (peak to trough inside the window, the window's first close a peak) at most 2/3 of B1's in each of phase 0's big falls inside S's span: 2000-01-01 .. 2002-12-31 and 2007-07-01 .. 2009-06-30. Phase 0's 2020 and 2022 are test-window only and are judged at the test look. Reported, not gated: 1973-01-01 .. 1974-12-31, 1987-07-01 .. 1987-12-31 (S's span), and 1929-09-01 .. 1932-12-31, 1937-01-01 .. 1938-12-31 (rule run with theta_final over the deep years: in-sample) |
 | G2 | Index-like return | Yearly return of S at most 1 point below B1's |
 | G3 | Better per risk | Sharpe of S >= B1's and >= B2's |
 | G4 | Within budget | Monte Carlo 95th-percentile worst fall (stationary block bootstrap, block 60 days, 10,000 draws, seed 0) of S, reported against each level's budget; the levels it fits are named |
@@ -111,7 +112,9 @@ Plus the lab's standing gates where phase 0 keeps them: PBO <= 0.25 over the fol
 setting x0.8 and x1.2 keeps >= 70% of S's Sharpe), regimes (no single regime gives most of the profit).
 
 Verdict: **CANDIDATE** when every gate holds, **NOT A CANDIDATE** otherwise (each failure named); a missing number
-fails, never passes. Taxes: section 13, Q3.
+fails, never passes. Taxes (owner, Q3): an after-tax estimate is reported, never gated: each sale's realised gain
+is taxed at 37% when held under 365 days and 20% otherwise (placeholders; first in, first out lots; losses offset
+later gains in the same calendar year only), against buy-and-hold taxed once at 20% at the span's end.
 
 ## 9. Validate and test looks
 
@@ -156,3 +159,55 @@ fails, never passes. Taxes: section 13, Q3.
 3. **Taxes.** Each switch to T-bills is a sale. Phase 0 section 4 asks for an after-tax estimate with placeholder
    rates. *Recommended: report it (37% on gains held under a year, 20% over, as placeholders), not a gate,* since
    many customers will use tax-free accounts.
+
+## 14. Amendments and details pinned before the freeze
+
+- **M1 (2026-12-14, owner).** "Yes to all" to section 13: Q1 the whole-market index and T-bills (section 3);
+  Q2 (a) as the gate, (b) reported (section 7, B2 and B2'); Q3 after-tax estimate reported, not gated (section 8).
+- **M2 (2026-12-14, before the freeze; no return computed).** Details the draft left open, pinned now:
+  1. **Engine and rule.** `lab/runner/trendswitch.py`: a plain-Python decision (option B) on `portfolio._simulate`,
+     so `nautilus_portfolio.run` runs the same decision on NautilusTrader. Panel: `MKT` then `TBILL`, close-only
+     (fills at the next close). Costs: `StockCosts` from `config/costs_stocks.yaml` (default 5 bps half-spread for
+     both, 0.3 bp sales fee), capital 10,000 USD.
+  2. **Orders.** At close t the rule's stock target is s_t = w (state "in") or w (1 - f) ("out"), T-bills 1 - s_t.
+     It orders the full target vector when s_t differs from the last ordered target, or at the last close of a
+     calendar month (a close whose next row is in another month; the trading calendar is known in advance) when the
+     stock weight is more than 0.05 off s_t. Close 0 orders the targets. An order at the last close is not filled.
+  3. **Check closes.** daily: every close; weekly: the last close of each ISO week; monthly: the last close of each
+     calendar month. The state changes only at check closes; A_t uses the last L closes, every close counted.
+  4. **Folds.** Test blocks of whole calendar years: 1947-51, 1952-56, ..., 2007-11, 2012-14 (14 folds, the last
+     3 years). Each fold searches every close from 1926-07-01 to its test block's start (expanding). The test run
+     starts 400 closes before the block (warmup), as `walk_forward_optimize(warmup=400)`. Search config: N trials
+     (A1), 4 blocks, penalty 0.5, 252 periods a year, at least 5 fills, seed 0 (fold i: 1000 i). Searches run on the
+     reference engine (scouting, fast); **S is then re-run fold by fold on NautilusTrader** with the chosen
+     settings and must equal the reference's out-of-sample returns to 1e-9 (else stop). Every gate reads the
+     Nautilus S.
+  5. **Second seed.** The whole walk-forward again with seed 7; its S Sharpe and settings are reported (fragility),
+     its trials counted; the gates read seed 0.
+  6. **theta_final.** A final study on every close 1926-07-01 .. 2014-12-31, seed 99,000; its stable-region pick.
+  7. **B3 random timing.** S's per-row stock target path over its span (stitched from the folds) rotated by an
+     offset u drawn without replacement from the offsets at least 252 rows from 0 and from the span's length; 1,000
+     draws, seed 0; each draw run on NautilusTrader with the order rule of item 2 on the rotated path. p = (1 +
+     draws with Sharpe >= S's) / 1,001.
+  8. **Trial count for the Deflated Sharpe.** Every search trial of both seeds and the final study, plus every
+     counted run (B3's 1,000, the plateau steps, the doubled-cost runs); the trial-Sharpe variance from the search
+     trials. PBO: the mean over the 14 seed-0 fold studies (`lab/search/report.py`).
+  9. **Plateau.** L, b and f each x0.8 and x1.2 in every fold (L rounded half up, b x0.8 of 0 is 0, f capped at 1.0
+     and so marked), the stepped settings run fold by fold on NautilusTrader; each stitched result keeps >= 70% of
+     S's Sharpe. c is not stepped.
+  10. **Regimes.** Each month of S's span is bull (the market's month return > +2%), bear (< -2%) or sideways. The
+      gate, as AGENTS.md words it: no single regime gives more than half of S's total log return. It is computed
+      for B1 too. **Known before any run:** a long-only stock rule earns its return in bull months, so B1 and very
+      likely S fail this as written; the audit reports it, and the owner decides whether stock gates keep it (phase
+      0's G1-G8 have no regime gate of their own). trend-steady's excess version (each regime's excess over B1
+      between 0 and half the total excess) is reported beside it.
+  11. **G7.** The two best calendar years of S by its own return are removed from every series (S, B1, B2) and
+      G1-G3 recomputed on the rest (a G1 window losing all its rows is MISSING, so G7 fails).
+  12. **G5.** A buy-back is an order raising the stock target; it whipsaws when an order lowering it follows within
+      30 calendar days. Over S's span; share <= 25%.
+  13. **Validate look.** theta_final over 2015-01-01 .. 2019-12-31 (400 warmup closes before), once, after the
+      train verdict, on NautilusTrader; reported beside B1 and B2 over the same years.
+  14. **w = 0.6** reuses every fold's chosen settings (no new search): S, B1, B2 and G1-G5 reported, not gated.
+  15. **Stops.** A bar after 2014-12-31 read before the validate look; a Nautilus / reference difference above 1e-9;
+      a changed hashed file (the plan, `trendswitch.py`, the study script, the config files) during a run. A stop is
+      recorded and nothing is reported.
