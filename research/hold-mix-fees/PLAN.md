@@ -725,6 +725,11 @@ HMC 12, with this study's names:
   already uses for each row's return. As first written, (c)'s bound for those lines included the very weight
   difference that put the input across the line, so it held whenever that difference alone did; only the minimum's
   bound could fail. A gap that fails the added test does not stand (TESTING.md #113 (e)).
+- **L5 (2026-12-14, lead's decision before run 0 and the rerun; it only makes the rerun stricter):** 12.6 (c) is
+  read with 12.2: the rerun also refuses unless `research/hold-mix-fees/run.py` has the SHA-256 that the reported run's
+  start record holds, as it does for the `lab/` and `config/` files. The rerun uses `run.py` for the Steady settings,
+  the panel checks, the runs it rebuilds and 12.4's comparison, so a change to it after run 0 needs an amendment run of
+  run 0 first (stop rule 7), as 12.2 says. Found by the code review (TESTING.md, the review's row).
 
 ## 15. Code to build, and its tests (TESTING.md section 7, hard rule 11)
 
