@@ -1,0 +1,89 @@
+{
+  "checks": {
+    "V-a": false,
+    "V-b": false,
+    "V-c": true,
+    "V-d": true,
+    "V-e": false
+  },
+  "commit": "4a38a724e050f0c660cc9a31395febe01dbccc69",
+  "dirty": false,
+  "hashes": {
+    "config/costs_stocks.yaml": "a29c8acab6cefe07edf4b275e8856dacae2944ad1bdf6af7df314e424e07a290",
+    "config/splits_stocks.yaml": "cc9aff065a62909eb447a550d3e3d62c75afb9cbd455ceba82bfdce85ad09fd1",
+    "lab/data/stock_exam.py": "e91d92ea1d6dc0111b9aaeb86935cf0c7860bde688a51e3523a7db5c930fadd2",
+    "lab/runner/dropguard.py": "7860cd7ec2d6e7f6beefb339a615639dcd32860ecbed6463c46dce177c44e062",
+    "lab/runner/nautilus_portfolio.py": "129ee9309386076c0cfa4a3912f6921aca025a2f600ddef4d42d07daa972ff1b",
+    "lab/runner/trendswitch.py": "24e1c73f48bf7a9c46572d972c55896a64cbf42a3f91aa157ca0a39dabc74f0c",
+    "research/guard-mix-exam/PLAN.md": "c972ec5d732e11d038726ec0e2cebeb6640da9f82c88fd74f820ca407c808138",
+    "research/guard-mix-exam/run.py": "d747ac1e2c9422de27e92fcc160c4ea7fcac48774e7fe9677697691504361e0f"
+  },
+  "holds": false,
+  "look": 1,
+  "numbers": {
+    "G2": {
+      "cagr_b1": 0.07491363673156126,
+      "cagr_s": 0.050682776469781476,
+      "holds": false
+    },
+    "G3": {
+      "holds": false,
+      "sharpe_b1": 0.8968564115736414,
+      "sharpe_b2": 0.9272531862800362,
+      "sharpe_s": 0.7992619335635641
+    },
+    "costs_x2": {
+      "G2": {
+        "cagr_b1": 0.0747829271297038,
+        "cagr_s": 0.049897275336626024,
+        "holds": false
+      },
+      "G3": {
+        "holds": false,
+        "sharpe_b1": 0.8954154574011661,
+        "sharpe_b2": 0.9254205117167196,
+        "sharpe_s": 0.7878320355654445
+      }
+    },
+    "whipsaw": {
+      "buybacks": 3,
+      "holds": true,
+      "resold_within_30d": 0,
+      "share": 0.0
+    }
+  },
+  "reported": {
+    "avg_stock_weight": 0.47555199681843624,
+    "buybacks": 3,
+    "max_drawdown": {
+      "b1": -0.13012515523934187,
+      "b2": -0.10459194855016996,
+      "s": -0.10167752671142061
+    },
+    "mc_p95_worst_fall": -0.16380877779400724,
+    "orders_per_year": 1.6019736842105263,
+    "rows": 1258,
+    "sales": 3,
+    "span": [
+      "2015-01-02 21:00:00+00:00",
+      "2019-12-31 21:00:00+00:00"
+    ],
+    "time_out_share": 0.2313195548489666,
+    "windows": {
+      "2018-q4": {
+        "b1": -0.1280763502968576,
+        "s": -0.06017049078254899
+      }
+    },
+    "within_balanced_budget": true
+  },
+  "seconds": 4.2,
+  "snapshot": "d5c95c2ed84803df",
+  "theta": {
+    "band": 0.026586440422796332,
+    "drop": 0.05062217848158809,
+    "lookback": 275,
+    "move": 0.981741983055157
+  },
+  "verdict": "FAILS"
+}
