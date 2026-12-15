@@ -30,3 +30,11 @@ stopping point so we can start alpha testing and launching the app, research wil
 3. Rebalancing (proposed default): check monthly, trade back only when a fund is more than 5 points off target;
    plain monthly rebalancing reported alongside.
 Scope: launch-ready and lean (one table, card figures, app-readable mix definitions, open research items).
+
+## Owner decision (relayed, 2026-12-15): "Test non-US now"
+
+Told first: non-US needs a new French download starting about 1990 (no 1987), more tokens, a delay; the alternative was
+US-only for launch. Wanted: international stocks so the mixes size over SPY/VXUS/BND/BIL (the app's ~70/30 US/intl
+stock split), French's developed ex-US daily series from 1990 (it misses VXUS's emerging-markets part), the US-only
+1976-on results kept alongside, and each mix's 2000-02, 2008-09, 2020 and 2022 drops next to the S&P 500 stand-in.
+To be confirmed in the working session before the download (a new file, even from an allow-listed host).
