@@ -17,3 +17,10 @@ strict DSR 0.941, PBO 0.30, every other gate held) the owner was offered a one-t
 
 Open, asked of the owner with the draft plan: whether failing 2015-2019 stops the exam before 2020-on is opened; the
 token estimate; the setting rule as drafted.
+
+## Answers (2026-12-15, relayed word for word by the starting session): "Yes to all four"
+
+1. The estimate of about 400-550k tokens: OK.
+2. If 2015-2019 fails, the exam stops and the test window stays unread.
+3. The setting is S3's pre-registered theta_final (drop 5.1%, move 98%, lookback 275, band 2.7%).
+4. Look 2's luck check is random timing p <= 0.05; the Deflated Sharpe is reported, not judged.

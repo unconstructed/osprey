@@ -1,4 +1,4 @@
-# guard-mix-exam: pre-registration (DRAFT, not frozen)
+# guard-mix-exam: pre-registration (frozen by `run.py --freeze`; its SHA-256 is in the RUNLOG)
 
 A one-time final exam of S3's drop guard at 60% stocks (`lab.runner.dropguard.drop_guard_60`) against the plain
 60/40 mix (owner, 2026-12-15; `reports/director/2026-12-15-owner-answer-guard-mix-exam.md`). No search: one rule, one
@@ -30,27 +30,31 @@ setting, two looks, each run once. This plan is frozen (SHA-256 recorded in the 
 
 ## 3. Data
 
-- French daily market and T-bill returns and FRED as in snapshot `d5c95c2ed84803df`, extended through the latest
-  month both sources publish. A new snapshot holds 1976 .. latest; its rows through 2019 must equal the old
-  snapshot's bit for bit (else stop).
-- The test-window guard in `lab/data/stocks.py` stays for every other user; the exam alone reads past it, through
-  one function that records each opening in the RUNLOG (built with tests: tamper-the-future, no request past a look's
-  end before that look runs).
+- No new download. The exam reads the snapshot's own raw French file (`data/raw/stocks/french.zip`, SHA-256
+  `22ddbe90…` as recorded in snapshot `d5c95c2ed84803df`, downloaded 2026-12-14), whose last row is 2026-10-30.
+  The bars are built as the catalog built them (`lab.data.stock_exam.exam_bars`), and every row the catalog holds
+  (1976-2019) must equal the stored bars bit for bit (else stop).
+- The test-window guard in `lab/data/stocks.py` stays for every other user; only `exam_bars` reads past it, and the
+  script writes each look's start line to the RUNLOG before any row after 2014 is read. Each look reads its own end
+  date only (look 1 through 2019-12-31; look 2 through 2026-10-30); a row after it stops the look.
+- The rule runs from the first row (1976-01-02) on every look, so its high and its moving average are filled; only
+  the look's rows are scored.
 
 ## 4. Look 1: validate, 2015-01-01 .. 2019-12-31 (run once)
 
 Calm years with no big crash: mainly a check of cost and whipsaw when nothing goes wrong. Same rows for the rule, B1
-(plain 60/40, monthly rebalance) and B2 (a plain mix at the rule's own average stock share). Holds if all of:
+(the plain 60/40: S3's B1, `trendswitch.run_shares` at 60%, re-cut at a month end when more than 5 points off) and
+B2 (the same at the rule's own average stock share over the look). Holds if all of:
 - V-a: yearly return at most 1 point below B1's (G2);
 - V-b: Sharpe at least B1's (G3 vs B1);
 - V-c: worst fall no deeper than B1's;
-- V-d: re-sold within 30 days at most 25% of buy-backs, or no buy-back (G5);
+- V-d: re-sold within 30 days at most 25% of buy-backs, or no buy-back (G5; a buy-back is an order raising the stock
+  target, the order in force when the look opens counted as the earlier one);
 - V-e: V-a and V-b still hold with costs doubled (G8).
 Reported, not judged: B2, the 2018 fourth quarter, trades a year, time out of stocks, the Monte Carlo 95th-percentile
 fall against Balanced's 30%.
 
-**Proposed (owner to decide):** if look 1 fails, the exam stops and the test window stays unread. A rule that fails
-its calm-years cost check would not go to paper accounts, and the window stays clean for the next stock idea.
+**Owner, 2026-12-15:** if look 1 fails, the exam stops and the test window stays unread.
 
 ## 5. Look 2: test window, 2020-01-01 .. latest (run once, only if look 1 holds)
 
@@ -60,10 +64,12 @@ The real check of the protection. Holds if all of:
 - T-G2: yearly return at most 1 point below B1's;
 - T-G3: Sharpe at least B1's and B2's;
 - T-G4: Monte Carlo 95th-percentile worst fall (block 60, 10,000 sims, seed 0) within Balanced's 30%;
-- T-G5: re-sold within 30 days at most 25%;
-- T-G6: random timing (B3, S's share path rotated, offsets at least 63 rows from either end, all rows' offsets or
-  1,000 draws, seed 0) p <= 0.05; the Deflated Sharpe is reported with every run counted (S2 + S3 + this exam), not
-  judged: with one fixed setting and no search on these years, the rule cannot have been selected on them;
+- T-G5: re-sold within 30 days at most 25%, or no buy-back (as V-d);
+- T-G6: random timing: the rule's share path over the look rotated circularly (1,000 distinct offsets, at least 63
+  rows from either end, drawn with seed 0) and run as fixed targets; p = (1 + #{rotated Sharpe >= unrotated}) / 1,001
+  <= 0.05 (owner, 2026-12-15). Reported, not judged: the Deflated Sharpe as the PSR of the look's returns against
+  the Sharpe expected from luck, with S3's trial-Sharpe variance (1.1414537e-4 per period, S3 seed 0's 1,000
+  trials) and N = 6,494 + this look's runs;
 - T-G8: T-G1 to T-G3 hold with costs doubled.
 Reported, not judged: G7 without the best year (the window is short), the regimes, B4 (the market alone).
 
@@ -72,9 +78,10 @@ Reported, not judged: G7 without the best year (the window is short), the regime
 - Look 1: HOLDS or FAILS (V-a .. V-e). Look 2: PASS or FAIL (T-G1 .. T-G8 as listed).
 - **Exam passed** only if both hold. Anything MISSING fails. Then the rule may go to `backtest-auditor` and
   `risk-officer` for paper accounts; the owner decides.
-- Either way the windows are burned for this rule and its close variants, and the result is reported in plain words.
+- A stop or crash spends the look (it is not rerun). Either way the windows are burned for this rule and its close
+  variants, and the result is reported in plain words.
 
 ## 7. Order of work
 
-1. Owner answers (look-1 stop, the estimate). 2. Extend the data with tests. 3. Build `run.py` and its tests from S3's
+1. Owner answers: done (2026-12-15, "Yes to all four"). 2. The data gate with tests. 3. Build `run.py` and its tests from S3's
 validate code. 4. Full and deep tiers pass. 5. Freeze this plan. 6. Look 1, once. 7. Look 2, once (if earned).
