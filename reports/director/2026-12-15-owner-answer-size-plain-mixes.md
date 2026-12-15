@@ -18,3 +18,15 @@ Lean: no timing rules, a small pre-registered set of choices.
 Added by the working session: 4. Bonds. The lab holds no bond fund prices, only FRED's daily 10-year and 5-year
 Treasury yields (1976 on, already in the snapshot). A bond fund's return can be rebuilt from those yields (a standard
 textbook approximation), or bond ETF prices could be added (from 2002-2003 only).
+
+## Owner's answers (relayed, 2026-12-15; to be confirmed in the working session)
+
+Owner's words: "we should be using as much data as we can. idk how to answer the other two. lets get to a solid
+stopping point so we can start alpha testing and launching the app, research will be a continuous kaizen process"
+
+1. Data: every year available, 2020-on included, for the sizing and the customer figures. The lab's last unread stock
+   window (2020 on) is spent on this by the owner's choice. Start 1976 unless the owner asks for pre-1976 history.
+2. Budgets (proposed default): keep 10/20/30/40/50% for alpha; show what each level costs in return.
+3. Rebalancing (proposed default): check monthly, trade back only when a fund is more than 5 points off target;
+   plain monthly rebalancing reported alongside.
+Scope: launch-ready and lean (one table, card figures, app-readable mix definitions, open research items).
