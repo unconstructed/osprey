@@ -1,6 +1,8 @@
 # guard-mix-stocks (study S3): pre-registration
 
-**Status: DRAFT 2026-12-15**, waiting on the owner's answers to section 13. Written before any return of this study
+**Status: FROZEN 2026-12-15** after the owner's answers to section 13 ("Yes to all four";
+[reports/director/2026-12-15-owner-answers-guard-mix-stocks.md](../../reports/director/2026-12-15-owner-answers-guard-mix-stocks.md),
+amendment M1 in section 14). Written before any return of this study
 was computed. Author: quant-researcher role (the lead session, directly, to save tokens). Phase 0:
 [docs/stocks/phase-0.md](../../docs/stocks/phase-0.md), section 8, S3 (the level mixes with the winners of S1 and S2).
 
@@ -112,4 +114,17 @@ About 200-300k tokens: the script is S2's with one setting fixed, the run takes 
 
 ## 14. Amendments
 
-None yet.
+- **M1 (2026-12-15, owner; before any S3 return was computed).** Q1-Q4 yes: Balanced (60% stocks) only, against the
+  plain 60/40; 2015-2019 decide (section 9) and are spent if the train verdict is CANDIDATE; S2's box unchanged;
+  regimes reported, not gated. Details pinned:
+  1. **The rule** is `lab/runner/dropguard.drop_guard_60` (`drop_guard` with `stock` fixed at 0.6; tested equal to
+     it bit for bit, and on NautilusTrader to 1e-9). The search's four settings are S2's.
+  2. **The strict DSR** counts this study's trials and counted runs plus S2 run 0's 3,247 (2,200 search trials and
+     1,047 counted runs, its `summary.json`).
+  3. **B1** is the plain 60/40; **B2'** starts at 0.6 in its first year; **B4** is the market held whole (reported).
+     G8 doubles B1's and B2's costs as S's.
+  4. **G4** holds only within Balanced's 30%; the levels within reach are reported.
+  5. **Seeds, N, warmup, folds, B3, Monte Carlo, plateau, stops and reruns** as S2's M2 (N = 200, seeds 0 and 7, the
+     final study seed 99,000, B3 1,000 draws at least 252 rows from either end).
+  6. **The validate look** (section 9) runs `run.py --validate` once, only on a CANDIDATE train verdict; its verdict
+     is CANDIDATE only if checks (a)-(c) all hold. The 2018 fourth quarter (2018-10-01 .. 2018-12-31) is reported.

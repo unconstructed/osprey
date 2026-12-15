@@ -110,3 +110,11 @@ def drop_guard(params: Mapping, bars: pd.DataFrame, costs: StockCosts | None = N
                          "order_rows": np.array(rows, dtype=np.int64), "order_shares": np.array(targets, dtype=float),
                          "reasons": reasons})
     return result
+
+
+def drop_guard_60(params: Mapping, bars: pd.DataFrame, costs: StockCosts | None = None) -> pd.DataFrame:
+    """:func:`drop_guard` on the Balanced mix, 60% stocks (study S3, guard-mix-stocks): ``params`` without ``stock``.
+    A module-level rule, so it pickles for a parallel search and NautilusTrader runs it as it runs ``drop_guard``."""
+    if "stock" in params:
+        raise ValueError("drop_guard_60 fixes stock at 0.6; pass drop, move, lookback and band only")
+    return drop_guard({**params, "stock": 0.6}, bars, costs)

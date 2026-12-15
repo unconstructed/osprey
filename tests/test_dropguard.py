@@ -151,3 +151,27 @@ def test_default_costs_are_the_stock_file():
     a = D.drop_guard(P, bars)
     b = D.drop_guard(P, bars, StockCosts.from_yaml())
     assert a["ret"].equals(b["ret"])
+
+
+def test_drop_guard_60_is_drop_guard_at_60_percent_and_runs_on_nautilus():
+    bars = _panel_for_60()
+    p = {"drop": 0.05, "move": 0.5, "lookback": 20, "band": 0.0}
+    a = D.drop_guard_60(p, bars, StockCosts.from_yaml())
+    b = D.drop_guard({**p, "stock": 0.6}, bars, StockCosts.from_yaml())
+    pd.testing.assert_frame_equal(a, b)
+    assert a.attrs["shares"].max() == 0.6 and "sale" in a.attrs["reasons"]
+    n = NP.run(D.drop_guard_60, p, bars, StockCosts.from_yaml())
+    assert np.abs(n["ret"].to_numpy() - a["ret"].to_numpy()).max() <= 1e-9
+    with pytest.raises(ValueError, match="fixes stock at 0.6"):
+        D.drop_guard_60({**p, "stock": 0.6}, bars)
+
+
+def _panel_for_60():
+    days = pd.bdate_range("2001-01-01", periods=300)
+    idx = close_times(pd.DatetimeIndex(days))
+    r = np.where(np.arange(300) % 100 < 60, 0.004, -0.012)
+    out = {}
+    for name, ret in (("MKT", r), ("TBILL", np.full(300, 0.0001))):
+        c = 100.0 * np.cumprod(1.0 + ret)
+        out[name] = pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "volume": 0.0}, index=idx)
+    return portfolio.make_mix_panel(out, snapshot_id="synthetic")
