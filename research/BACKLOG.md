@@ -111,6 +111,23 @@ Each idea gets:
 
 (None yet.)
 
+**Scouting round 1 (2026-12-16): blocked, no idea recorded.** WebSearch worked, but every WebFetch was refused
+by this environment's network (DNS lookup refused for the host), and direct downloads got HTTP 403 from the proxy.
+The rule is to record ideas only from pages actually opened, so nothing above was added. Hosts refused:
+`www.nber.org`, `papers.ssrn.com`, `www.lehigh.edu`, `corporate.vanguard.com`, `dspace.mit.edu`, `repub.eur.nl`,
+`www.aqr.com`, `www.aaii.com`, `www.msci.com`.
+
+Leads to open next round. These are search hits only: they are not cited and nothing is claimed for them.
+- Volatility scaling of the stock part: Moreira and Muir (NBER w22208), checked against Cederburg, O'Doherty, Wang
+  and Yan (JFE 2020). Overlaps vol-steady and downvol-steady (crypto, NO EDGE) and backlog item 7.
+- Threshold rebalancing bands, for few trades and low taxes: Vanguard's rebalancing research. Relevant to the live
+  mixes' 5-point band.
+- Tax-loss harvesting for taxable accounts: Chaudhuri, Burnham and Lo (FAJ 2020; open copy on MIT DSpace).
+  Relevant to item 6.
+- Low-volatility stocks as an index fund: Blitz and van Vliet (2007) and its 2020 follow-up.
+- Gold as a diversifier: Erb and Harvey, "The Golden Dilemma" (NBER w18706).
+- Trend following over a century: Hurst, Ooi and Pedersen (AQR). Overlaps S1 and the drop guards, which failed.
+
 ## Not research, for reference
 
 - App follow-ups: `docs/stocks-plan.md` in `unconstructed/osprey-platform` (sections 10-12).
