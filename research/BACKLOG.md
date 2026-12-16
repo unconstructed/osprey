@@ -8,6 +8,23 @@ suggestions. The owner decides each one.
 
 Status: OPEN (not started), PARKED (waiting for an owner decision), DONE.
 
+## 0. Before acting: check the stock-mixes status against GitHub (owner, 2026-12-16)
+
+The owner saw a contradiction between two sessions' reports and asked for this check first. Facts as checked on
+GitHub on 2026-12-16:
+- PR #5 (merged) ends at `776b5ca`: the studies and the five mixes on 1990-2026 data.
+- The real-fund rerun (`lab/data/funds.py`, `research/stock-mixes/run_funds.py`, RESULTS.md section C,
+  `summary_funds.json`, `tests/test_stock_funds.py`) is **finished** but sits only on `claude/trend-switch-stocks`
+  at `e966d33`, three commits ahead of the main branch. It is in no PR and not on the main branch.
+- Open decision: four of the five mixes are past their bad-stretch budget on real funds (keep, step down, or change
+  the budgets). That is item 1.
+- The Tiingo key is saved in the Default environment's network settings.
+
+Where an earlier report differed:
+- The coordinating session called these results "unfinished". They are finished; only the decision is open.
+- Its line "all the studies and results are saved" did not say that the real-fund rerun is on a branch, not on the
+  main branch.
+
 ## 1. Real-fund check of the five mixes: PARKED, owner decision needed (most urgent)
 
 **What happened:** the five mixes were sized on stand-in data: Treasury-rate bonds and developed-ex-US stocks,
