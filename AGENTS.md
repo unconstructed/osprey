@@ -14,7 +14,7 @@ This repo is where strategies are **built, simulated at scale, validated and app
 | Build strategies as NautilusTrader strategies | Touch user wallets, the app backend or production infrastructure |
 | Run thousands of backtests and parameter searches | Put an LLM in any strategy logic or trade path |
 | Validate results against overfitting and luck | Use leverage, short selling, market making or arbitrage |
-| Train and evaluate prediction models offline | Send network traffic anywhere except the data sources listed in `lab/data/` (the `director` may also read public web pages for research) |
+| Train and evaluate prediction models offline | Send network traffic anywhere except the data sources listed in `lab/data/` (the `director` and the `research-steward` may also read public web pages for research; owner, 2026-12-16) |
 | Export approved strategy configs for production | Approve its own work for production (the owner does that) |
 
 ## Setup

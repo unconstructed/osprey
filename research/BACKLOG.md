@@ -8,6 +8,23 @@ suggestions. The owner decides each one.
 
 Status: OPEN (not started), PARKED (waiting for an owner decision), DONE.
 
+## 0. Before acting: check the stock-mixes status against GitHub (owner, 2026-12-16)
+
+The owner saw a contradiction between two sessions' reports and asked for this check first. Facts as checked on
+GitHub on 2026-12-16:
+- PR #5 (merged) ends at `776b5ca`: the studies and the five mixes on 1990-2026 data.
+- The real-fund rerun (`lab/data/funds.py`, `research/stock-mixes/run_funds.py`, RESULTS.md section C,
+  `summary_funds.json`, `tests/test_stock_funds.py`) is **finished** but sits only on `claude/trend-switch-stocks`
+  at `e966d33`, three commits ahead of the main branch. It is in no PR and not on the main branch.
+- Open decision: four of the five mixes are past their bad-stretch budget on real funds (keep, step down, or change
+  the budgets). That is item 1.
+- The Tiingo key is saved in the Default environment's network settings.
+
+Where an earlier report differed:
+- The coordinating session called these results "unfinished". They are finished; only the decision is open.
+- Its line "all the studies and results are saved" did not say that the real-fund rerun is on a branch, not on the
+  main branch.
+
 ## 1. Real-fund check of the five mixes: PARKED, owner decision needed (most urgent)
 
 **What happened:** the five mixes were sized on stand-in data: Treasury-rate bonds and developed-ex-US stocks,
@@ -77,6 +94,22 @@ Ideas noted, not tested on stocks: volatility targeting; a banded or monthly tre
 
 Phase-0 study S6+ (single-stock momentum, quality, value, low volatility) needs a survivorship-free dataset, which
 costs money (AGENTS.md hard rule 10).
+
+## Ideas from outside sources (owner, 2026-12-16)
+
+The `research-steward` adds ideas here from its scouting of reputable sources. An idea listed here is not evidence
+and is not tested. It becomes a numbered item only when the owner picks it.
+
+Each idea gets:
+- **Name and one-line idea.**
+- **Source:** authors, title, year and link; peer-reviewed or working paper.
+- **What it claims:** the effect, the market and the years.
+- **Evidence quality:** replicated by others? Out of sample, or after publication? How many years and markets?
+- **Fit for Osprey:** spot only, which risk level, trades a year, costs and taxes, data we could get free.
+- **Why it might fail.**
+- **Rough cost to test** in tokens, and whether it needs fresh data (every year to 2026 has been read).
+
+(None yet.)
 
 ## Not research, for reference
 
