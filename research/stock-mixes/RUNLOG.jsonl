@@ -1,0 +1,2 @@
+{"budgets": {"balanced": 0.3, "bold": 0.4, "cash_first": 0.1, "explorer": 0.5, "steady": 0.2}, "commit": "4a9638050d883851125f6d02595149dad69079d8", "dirty": false, "end_day": "2026-10-30", "event": "start", "fast": false, "settings": {"mc_block": 60, "mc_sims": 10000, "step": 10, "workers": 4}}
+{"event": "done", "seconds": 160.8}
