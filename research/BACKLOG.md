@@ -109,24 +109,97 @@ Each idea gets:
 - **Why it might fail.**
 - **Rough cost to test** in tokens, and whether it needs fresh data (every year to 2026 has been read).
 
-(None yet.)
+Round 1 (2026-12-16, research-steward). Each source below was opened and read (abstract or summary page; the
+Cederburg et al. paper and the Vanguard paper in full PDF). The first try was blocked by the network; the owner then
+allowed the research sites. Ranked best first.
 
-**Scouting round 1 (2026-12-16): blocked, no idea recorded.** WebSearch worked, but every WebFetch was refused
-by this environment's network (DNS lookup refused for the host), and direct downloads got HTTP 403 from the proxy.
-The rule is to record ideas only from pages actually opened, so nothing above was added. Hosts refused:
-`www.nber.org`, `papers.ssrn.com`, `www.lehigh.edu`, `corporate.vanguard.com`, `dspace.mit.edu`, `repub.eur.nl`,
-`www.aqr.com`, `www.aaii.com`, `www.msci.com`.
+### A. Threshold rebalancing (rebalance only past a band, not on a calendar)
+- **Idea:** check often, but trade only when a fund drifts past a set band, and trade back only to the band's edge.
+- **Source:** Zhang, Ahluwalia, Daga and Zi, "The rebalancing edge: Optimizing target-date fund rebalancing through
+  threshold-based strategies", Vanguard research, December 2024 (asset-manager research, not peer-reviewed):
+  https://corporate.vanguard.com/content/dam/corp/research/pdf/the_rebalancing_edge_optimizing_target_date_fund_rebalancing_through_threshold_based_strategies.pdf
+- **What it claims:** for a 60/40 mix, threshold rebalancing beats monthly by about 15-25 bps a year and quarterly by
+  about 5-10 bps, mostly from lower trading costs, and keeps the mix closer to target. These are expected values
+  from Vanguard's own model, not a backtest.
+- **Evidence quality:** one firm's model; the gain is mostly saved costs. No out-of-sample claim.
+- **Fit for Osprey:** very good. The live mixes already check monthly with a 5-point band; this asks whether the band
+  width and "trade back to the edge, not to target" would cut trades and taxable sales. Spot only, all levels.
+  Data: the plain-mix engine and the real-fund prices already in hand.
+- **Why it might fail:** our trading costs are already small, so the gain may be a few bps. Taxes matter more than
+  costs here, and the paper does not model them.
+- **Rough cost to test:** about 150-250k tokens, as a self-directed tool study (no edge claim, describes trades,
+  sales and drift for a few pre-registered bands). Every year to 2026 has been read; this picks a setting, not an edge.
 
-Leads to open next round. These are search hits only: they are not cited and nothing is claimed for them.
-- Volatility scaling of the stock part: Moreira and Muir (NBER w22208), checked against Cederburg, O'Doherty, Wang
-  and Yan (JFE 2020). Overlaps vol-steady and downvol-steady (crypto, NO EDGE) and backlog item 7.
-- Threshold rebalancing bands, for few trades and low taxes: Vanguard's rebalancing research. Relevant to the live
-  mixes' 5-point band.
-- Tax-loss harvesting for taxable accounts: Chaudhuri, Burnham and Lo (FAJ 2020; open copy on MIT DSpace).
-  Relevant to item 6.
-- Low-volatility stocks as an index fund: Blitz and van Vliet (2007) and its 2020 follow-up.
-- Gold as a diversifier: Erb and Harvey, "The Golden Dilemma" (NBER w18706).
-- Trend following over a century: Hurst, Ooi and Pedersen (AQR). Overlaps S1 and the drop guards, which failed.
+### B. A low-volatility stock fund as part of the stock sleeve
+- **Idea:** hold some of the stock share in low-volatility stocks (a minimum-volatility index fund).
+- **Source:** Blitz and van Vliet, "The Volatility Effect: Lower Risk without Lower Return", ERIM report, 2007, later
+  in the Journal of Portfolio Management (peer-reviewed): https://repub.eur.nl/pub/10460
+- **What it claims:** low-volatility stocks earned high risk-adjusted returns; a 12% a year alpha spread between
+  low- and high-volatility deciles worldwide, 1986-2006, also in the US, Europe and Japan separately, not explained
+  by value or size.
+- **Evidence quality:** an old, widely replicated anomaly across markets. The years since 2007 are after
+  publication, but the 12% is a long-short spread; a long-only fund keeps only part of it.
+- **Fit for Osprey:** good. It aims straight at smaller drops at a similar return; spot only; one extra fund
+  (for example a minimum-volatility ETF; its history is short). For a long US history, check whether Ken French's
+  free data library (`mba.tuck.dartmouth.edu`, already allowed) has portfolios sorted by volatility (not checked).
+- **Why it might fail:** the fund tilts to a few sectors and falls behind in strong rallies; the long-only gain may
+  be small after the fund's fee; interest-rate sensitivity in 2022.
+- **Rough cost to test:** about 200-300k tokens (a new data reader for the French variance portfolios and a
+  pre-registered mix study). Every year to 2026 has been read.
+
+### C. Tax-loss harvesting for taxable accounts
+- **Idea:** when a fund is below what was paid for it, sell it and buy a similar (not identical) fund, to book a
+  tax loss while keeping the market exposure.
+- **Source:** Chaudhuri, Burnham and Lo, "An Empirical Evaluation of Tax-Loss-Harvesting Alpha", Financial Analysts
+  Journal, 2020 (peer-reviewed; open copy on MIT DSpace): https://dspace.mit.edu/handle/1721.1/135992
+- **What it claims:** on the 500 largest US stocks, 1926-2018, at 15% and 35% tax rates, a tax alpha of 1.08% a
+  year before trading costs, 0.82% under the wash-sale rule.
+- **Evidence quality:** long US history, one market, built on single stocks. Fund-level harvesting, which Osprey
+  would do, has fewer losses to book, so expect less.
+- **Fit for Osprey:** good for taxable accounts (backlog item 6). It changes no mix, only which fund is held. It
+  needs lot-by-lot cost tracking and a pair fund for each holding. Data: Tiingo fund prices, already in hand.
+- **Why it might fail:** the gain is a tax deferral, not extra return; it depends on each customer's tax rate; wash
+  sales across a customer's other accounts; tax law varies by country.
+- **Rough cost to test:** about 300-500k tokens (a lot-tracking engine and tests). Needs owner input on tax rates.
+
+### D. Volatility-managed stock exposure (less stock when volatility is high)
+- **Idea:** scale the stock share down after volatile months and back up after calm ones.
+- **Source:** Moreira and Muir, "Volatility Managed Portfolios", NBER working paper 22208, 2016 (later in the
+  Journal of Finance): https://www.nber.org/papers/w22208. Counter-evidence: Cederburg, O'Doherty, Wang and Yan,
+  "On the performance of volatility-managed portfolios", Journal of Financial Economics, 2020:
+  https://www.lehigh.edu/~xuy219/research/COWY.pdf
+- **What it claims:** Moreira and Muir report higher Sharpe ratios for the market and several factors, taking less
+  risk in crises. Cederburg et al. (103 strategies) find that versions an investor could have run in real time
+  generally did worse than just holding.
+- **Evidence quality:** contested; the out-of-sample check by independent authors is negative.
+- **Fit for Osprey:** spot only, but it trades often and makes taxable sales.
+- **Overlap:** the lab's vol-steady and downvol-steady (crypto) found no edge, and backlog item 7 lists it as untested
+  on stocks. **Not recommended** without fresh data (2027 on).
+- **Rough cost to test:** about 250-400k tokens, and only on data from 2027 on.
+
+### E. Trend following over a very long history
+- **Idea:** follow trends across markets; claimed to work over more than a century.
+- **Source:** AQR Capital Management, "A Century of Evidence on Trend-Following Investing" (journal-article page):
+  https://www.aqr.com/Insights/Research/Journal-Article/A-Century-of-Evidence-on-Trend-Following-Investing
+- **What it claims:** a trend strategy simulated back to 1880 did well across many economic conditions, not a fluke
+  of a few decades (from the page's summary; the full text was not opened).
+- **Evidence quality:** long history, but run by a firm that sells trend funds; it is a multi-market futures
+  strategy.
+- **Fit for Osprey:** poor. The paper's version goes short and uses futures, which the hard rules forbid.
+- **Overlap:** the long-only stock trend switch (S1) and the drop guards (S2, S3, the exam) all **failed**.
+  **Not recommended.**
+- **Rough cost to test:** not proposed.
+
+### F. Gold as a diversifier (weak)
+- **Idea:** hold a small gold fund next to stocks and bonds.
+- **Source:** Erb and Harvey, "The Golden Dilemma", NBER working paper 18706, 2013 (later in the Financial Analysts
+  Journal): https://www.nber.org/papers/w18706
+- **What it claims:** gold is an unreliable inflation hedge over practical horizons (only over centuries), and when
+  its real price was above average, later real returns were below average.
+- **Evidence quality:** the source argues *against* the usual case for gold; it is recorded here as a caution.
+- **Fit for Osprey:** spot only, one fund, few trades. Gold is taxed as a collectible in US accounts (higher rate).
+- **Why it might fail:** no expected return of its own; the paper's valuation warning.
+- **Rough cost to test:** about 150k tokens as one more fund in the plain-mix study. Low priority.
 
 ## Not research, for reference
 
