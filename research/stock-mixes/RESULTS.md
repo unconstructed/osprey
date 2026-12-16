@@ -72,8 +72,10 @@ included. The five mixes as chosen above, nothing re-chosen. In brackets: the sa
 
 - **Flag (PLAN section 8):** on real funds the bad-stretch fall of Steady, Balanced, Bold and Explorer is past its
   budget (bold). Every real fall is still within its budget; Cash-first fits on both counts. Nothing was changed.
-- Why worse than the study: 2008-09 weighs more in 19.5 years than in 36; international stocks (VEU) fell harder in
-  2008; and BND fell 5% in two days in March 2020, which the Treasury series did not.
+- Why worse than the study: mostly bonds. The 10-year Treasury series gained about 20% in 2008, while BND (which also
+  holds corporate and mortgage bonds) gained about 7%, so it cushioned the 2008 fall much less; BND also fell 5% in
+  two days in March 2020, which the Treasury series did not. And a 19.5-year history holds 2008 in a larger share of
+  its days than a 36-year one.
 - 2022 is a little milder on real funds: BND holds shorter bonds than the 10-year Treasury series.
 - Returns are lower than table A because these years are different years (2007-2026, low interest rates for long),
   and fund fees are included.
