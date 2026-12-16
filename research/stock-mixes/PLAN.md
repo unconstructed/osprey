@@ -58,3 +58,14 @@ international number was computed)
   on the same span is reported as the S&P 500 stand-in. The US-only 1976-on results stay as they are.
 - **App funds:** MKT -> SPY, INTL -> VXUS, BOND -> BND, TBILL -> BIL (stand-ins: BND is a broad bond fund, shorter than
   the 10-year Treasury series; VXUS adds emerging markets).
+
+## 8. Real fund prices (owner, 2026-12-16: "rerun the mixes on real fund prices"; written before any fund run)
+- **Data:** Tiingo's adjusted daily closes of SPY, VEU, VXUS, BND and BIL (`lab/data/funds.py`, files pinned by
+  SHA-256), 2007-05-30 (BIL's first day) to 2026-12-15. International is VEU until VXUS's first return day
+  (2011-01-31), VXUS after (owner's choice). The fund prices carry each fund's fees.
+- **Mixes:** the five chosen in section 7 (`summary_intl.json`), as they are; nothing is re-chosen (owner's choice).
+  Same rule (month-end check, 5-point band), stock costs at 1x and 2x, NautilusTrader.
+- **Reported per mix:** the Monte Carlo 95th-percentile worst fall (same method; paths are this history's length,
+  about 19.5 years, so shallower than section 7's 36-year paths), the worst fall, the 2008-09, 2020 and 2022 drops,
+  yearly return and Sharpe at 1x and 2x, trades a year; next to section 7's numbers and to SPY alone. A mix whose
+  Monte Carlo fall or a listed drop is past its budget is flagged; nothing is changed because of it.
