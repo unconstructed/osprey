@@ -95,6 +95,22 @@ Ideas noted, not tested on stocks: volatility targeting; a banded or monthly tre
 Phase-0 study S6+ (single-stock momentum, quality, value, low volatility) needs a survivorship-free dataset, which
 costs money (AGENTS.md hard rule 10).
 
+## Ideas from outside sources (owner, 2026-12-16)
+
+The `research-steward` adds ideas here from its scouting of reputable sources. An idea listed here is not evidence
+and is not tested. It becomes a numbered item only when the owner picks it.
+
+Each idea gets:
+- **Name and one-line idea.**
+- **Source:** authors, title, year and link; peer-reviewed or working paper.
+- **What it claims:** the effect, the market and the years.
+- **Evidence quality:** replicated by others? Out of sample, or after publication? How many years and markets?
+- **Fit for Osprey:** spot only, which risk level, trades a year, costs and taxes, data we could get free.
+- **Why it might fail.**
+- **Rough cost to test** in tokens, and whether it needs fresh data (every year to 2026 has been read).
+
+(None yet.)
+
 ## Not research, for reference
 
 - App follow-ups: `docs/stocks-plan.md` in `unconstructed/osprey-platform` (sections 10-12).
