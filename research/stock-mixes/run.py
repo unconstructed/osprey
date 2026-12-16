@@ -1,6 +1,7 @@
 """stock-mixes: size the five plain mixes (research/stock-mixes/PLAN.md). Every run on NautilusTrader.
 
     uv run python research/stock-mixes/run.py            # the real run (clean tree, once)
+    uv run python research/stock-mixes/run.py --intl     # the international run (PLAN section 7; clean tree, once)
     uv run python research/stock-mixes/run.py --fast --out-dir <scratch>   # synthetic dry run, never in the repo
 """
 
@@ -50,6 +51,8 @@ DROPS = {
     "2022": ("2022-01-01", "2022-12-31"),
 }
 LEVELS = ("cash_first", "steady", "balanced", "bold", "explorer")
+US_SHARE = 0.7  # PLAN section 7: the app's split of the stock part, US / international
+APP_FUNDS = {"MKT": "SPY", "INTL": "VXUS", "BOND": "BND", "TBILL": "BIL"}
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,16 @@ def grid(step: int) -> list[dict]:
         for b in range(0, 101 - s, step):
             out.append({"MKT": s / 100, "BOND": b / 100, "TBILL": (100 - s - b) / 100})
     return out
+
+
+def intl_grid(step: int) -> list[dict]:
+    """PLAN section 7: :func:`grid` with each stock share s split 70/30 into US and international stocks."""
+    return [{"MKT": round(US_SHARE * m["MKT"], 10), "INTL": round((1 - US_SHARE) * m["MKT"], 10),
+             "BOND": m["BOND"], "TBILL": m["TBILL"]} for m in grid(step)]
+
+
+def stock_share(targets: dict) -> float:
+    return targets["MKT"] + targets.get("INTL", 0.0)
 
 
 def cagr(ret: pd.Series) -> float:
@@ -113,19 +126,22 @@ def choose(rows: list[dict], budgets: dict) -> dict:
         fits = [r for r in rows if r["band"] == LAUNCH_BAND and -r["mc_p95"] <= budget]
         best = max(r["1x"]["cagr"] for r in fits)
         ties = [r for r in fits if r["1x"]["cagr"] >= best - TIE]
-        pick = min(ties, key=lambda r: (r["targets"]["MKT"], r["targets"]["BOND"]))
-        flags = [k for k, v in pick["drops"].items() if -v > budget]
+        pick = min(ties, key=lambda r: (stock_share(r["targets"]), r["targets"]["BOND"]))
+        flags = [k for k, v in pick["drops"].items() if -v > budget]  # a drop before the span is NaN: never flagged
         chosen[level] = {"budget": budget, "mix": pick, "drops_past_budget": flags}
     return chosen
 
 
 def card(level: str, c: dict, start_year: int, end_year: int) -> dict:
     m = c["mix"]
-    worst_drop = min(m["drops"], key=lambda k: m["drops"][k])
+    seen = {k: v for k, v in m["drops"].items() if not np.isnan(v)}
+    worst_drop = min(seen, key=lambda k: seen[k])
     pct = lambda x: round(100 * x, 1)  # noqa: E731
+    t = m["targets"]
+    stocks_text = (f"{pct(t['MKT']):g}% US stocks, " if "INTL" not in t
+                   else f"{pct(t['MKT']):g}% US stocks, {pct(t['INTL']):g}% international stocks, ")
     return {
-        "mix": f"{pct(m['targets']['MKT']):g}% US stocks, {pct(m['targets']['BOND']):g}% bonds, "
-               f"{pct(m['targets']['TBILL']):g}% T-bills",
+        "mix": f"{stocks_text}{pct(t['BOND']):g}% bonds, {pct(t['TBILL']):g}% T-bills",
         "bad_stretch": f"In a bad stretch (1 in 20 simulated histories) it fell up to {pct(-m['mc_p95'])}%.",
         "worst_real_fall": f"Its worst real fall was {pct(-m['max_drawdown'])}% ({start_year}-{end_year}); "
                            f"in the {worst_drop} drop it fell {pct(-m['drops'][worst_drop])}%.",
@@ -136,11 +152,14 @@ def card(level: str, c: dict, start_year: int, end_year: int) -> dict:
     }
 
 
-def synthetic_panel() -> pd.DataFrame:
+def synthetic_panel(intl: bool = False) -> pd.DataFrame:
     rng = np.random.default_rng(7)
     days = pd.bdate_range("2000-01-03", "2023-12-29")
     frames = {}
-    for asset, mu, sd in (("MKT", 4e-4, 0.011), ("BOND", 2e-4, 0.004), ("TBILL", 1e-4, 1e-5)):
+    assets = [("MKT", 4e-4, 0.011), ("BOND", 2e-4, 0.004), ("TBILL", 1e-4, 1e-5)]
+    if intl:
+        assets.insert(1, ("INTL", 3e-4, 0.012))
+    for asset, mu, sd in assets:
         r = pd.Series(mu + sd * rng.standard_normal(len(days)), index=days)
         frames[asset] = stocks.index_bars(r)
     return PF.make_mix_panel(frames, snapshot_id="synthetic")
@@ -162,8 +181,11 @@ def budgets_as_read() -> dict:
     return {lvl: float(raw[lvl]["max_drawdown_budget_pct"]) / 100.0 for lvl in LEVELS}
 
 
-def run(panel: pd.DataFrame, cfg: Settings, costs: StockCosts) -> list[dict]:
-    jobs = [(t, band, panel, cfg, costs) for t in grid(cfg.step) for band in (LAUNCH_BAND, PLAIN_BAND)]
+def run(panel: pd.DataFrame, cfg: Settings, costs: StockCosts, intl: bool = False) -> list[dict]:
+    mixes = intl_grid(cfg.step) if intl else grid(cfg.step)
+    jobs = [(t, band, panel, cfg, costs) for t in mixes for band in (LAUNCH_BAND, PLAIN_BAND)]
+    if intl:  # the S&P 500 stand-in on the same span: all in US stocks, measured last
+        jobs.append(({"MKT": 1.0, "INTL": 0.0, "BOND": 0.0, "TBILL": 0.0}, LAUNCH_BAND, panel, cfg, costs))
     if cfg.workers == 1:
         return [measure(j) for j in jobs]
     with ProcessPoolExecutor(cfg.workers, mp_context=get_context("spawn")) as pool:
@@ -174,36 +196,44 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--fast", action="store_true")
     ap.add_argument("--out-dir", type=Path)
+    ap.add_argument("--intl", action="store_true")
     a = ap.parse_args(argv)
+    mode = "intl" if a.intl else "us"
+    tag = "_intl" if a.intl else ""
     commit, dirty = git_state()
     if a.fast:
         if a.out_dir is None or a.out_dir.resolve().is_relative_to(REPO):
             print("a dry run needs --out-dir outside the repo", file=sys.stderr)
             return 2
-        out, runlog, export, cfg = a.out_dir, a.out_dir / "RUNLOG.jsonl", a.out_dir / "mixes.yaml", FAST
+        out, runlog, export, cfg = a.out_dir, a.out_dir / "RUNLOG.jsonl", a.out_dir / f"mixes{tag}.yaml", FAST
     else:
         if a.out_dir is not None or dirty:
             print("a real run uses the pinned folders on a clean tree", file=sys.stderr)
             return 2
-        if RUNLOG.exists() and any(json.loads(x)["event"] == "start" for x in RUNLOG.read_text().splitlines()):
-            print("the real run is recorded already", file=sys.stderr)
+        if RUNLOG.exists() and any(e["event"] == "start" and e.get("mode", "us") == mode
+                                   for e in map(json.loads, RUNLOG.read_text().splitlines())):
+            print(f"the real {mode} run is recorded already", file=sys.stderr)
             return 2
-        out, runlog, export, cfg = OUT, RUNLOG, EXPORT, Settings()
+        out = OUT / "intl" if a.intl else OUT
+        runlog, export, cfg = RUNLOG, EXPORT.with_name(f"mixes{tag}.yaml"), Settings()
     out.mkdir(parents=True, exist_ok=True)
     budgets = budgets_as_read()
-    log(runlog, {"event": "start", "commit": commit, "dirty": dirty, "fast": a.fast, "settings": asdict(cfg),
+    log(runlog, {"event": "start", "mode": mode, "commit": commit, "dirty": dirty, "fast": a.fast,
+                 "settings": asdict(cfg),
                  "budgets": budgets, "end_day": END_DAY})
     t0 = time.time()
     if a.fast:
-        panel = synthetic_panel()
+        panel = synthetic_panel(a.intl)
     else:
-        panel = PF.make_mix_panel(SM.mix_bars(END_DAY), snapshot_id=stocks.stock_snapshot()["snapshot_id"])
+        bars = SM.intl_mix_bars(END_DAY) if a.intl else SM.mix_bars(END_DAY)
+        panel = PF.make_mix_panel(bars, snapshot_id=stocks.stock_snapshot()["snapshot_id"])
         last = panel.index[-1].tz_convert(stocks.CLOSE_TZ).tz_localize(None).normalize()
         if last > pd.Timestamp(END_DAY):
-            log(runlog, {"event": "stop", "why": f"a row after {END_DAY}"})
+            log(runlog, {"event": "stop", "mode": mode, "why": f"a row after {END_DAY}"})
             return 3
     costs = StockCosts.from_yaml()
-    rows = run(panel, cfg, costs)
+    rows = run(panel, cfg, costs, a.intl)
+    standin = rows.pop() if a.intl else None
     chosen = choose(rows, budgets)
     span = (panel.index[0].year, panel.index[-1].year)
     summary = {
@@ -213,8 +243,10 @@ def main(argv: list[str] | None = None) -> int:
                          "mix": c["mix"], "plain_monthly": next(
                              r for r in rows if r["band"] == PLAIN_BAND and r["targets"] == c["mix"]["targets"]),
                          "card": card(lvl, c, *span)} for lvl, c in chosen.items()},
-        "seconds": round(time.time() - t0, 1),
+        "seconds": round(time.time() - t0, 1), "mode": mode,
     }
+    if standin is not None:
+        summary["sp500_standin"] = standin
     pd.DataFrame([{**r["targets"], "band": r["band"], "cagr_1x": r["1x"]["cagr"], "cagr_2x": r["2x"]["cagr"],
                    "sharpe_1x": r["1x"]["sharpe"], "sharpe_2x": r["2x"]["sharpe"],
                    "trades_per_year": r["trades_per_year"], "max_drawdown": r["max_drawdown"],
@@ -225,14 +257,16 @@ def main(argv: list[str] | None = None) -> int:
     export.write_text(yaml.safe_dump({
         "source": "research/stock-mixes (plain mixes, owner 2026-12-15)", "commit": commit,
         "rebalance": {"check": "month_end", "band": LAUNCH_BAND},
-        "funds": {"MKT": "US total stock market", "BOND": "10-year US Treasury", "TBILL": "US T-bills"},
+        "funds": {"MKT": "US total stock market", "BOND": "10-year US Treasury", "TBILL": "US T-bills",
+                  **({"INTL": "developed markets outside the US"} if a.intl else {})},
+        "app_funds": {k: APP_FUNDS[k] for k in panel.columns.get_level_values(0).unique()},
         "levels": {lvl: {"targets": c["mix"]["targets"], "budget": c["budget"],
                          "mc_p95_worst_fall": round(-c["mix"]["mc_p95"], 4),
                          "card": summary["levels"][lvl]["card"]} for lvl, c in chosen.items()},
     }, sort_keys=False))
     if not a.fast:
-        (HERE / "summary.json").write_text((out / "summary.json").read_text())
-    log(runlog, {"event": "done", "seconds": summary["seconds"]})
+        (HERE / f"summary{tag}.json").write_text((out / "summary.json").read_text())
+    log(runlog, {"event": "done", "mode": mode, "seconds": summary["seconds"]})
     print(json.dumps({lvl: [c["mix"]["targets"], round(c["mix"]["mc_p95"], 3)] for lvl, c in chosen.items()}))
     return 0
 

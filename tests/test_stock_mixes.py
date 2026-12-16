@@ -282,3 +282,109 @@ def test_a_fund_exactly_on_its_band_does_not_trade():
     zero = StockCosts(default_half_spread_bps=0.0)
     for band in (0.0, 0.05):
         assert list(P.plain_mix({"targets": MIX, "band": band}, flat, zero).attrs["order_rows"]) == [0]
+
+
+# ---------- international stocks (PLAN section 7) ----------
+
+def test_to_us_days_by_hand():
+    r = pd.Series([0.01, 0.02, -0.01, 0.03, 0.05],
+                  index=pd.to_datetime(["2000-01-02", "2000-01-03", "2000-01-04", "2000-01-05", "2000-01-06"]))
+    us = pd.to_datetime(["2000-01-03", "2000-01-05", "2000-01-06"])
+    out = SM.to_us_days(r, us)
+    # 2000-01-02 is before the first US date: dropped; 01-04 (US shut) folds into 01-05
+    assert out.iloc[0] == pytest.approx(0.02) and out.iloc[1] == pytest.approx(0.99 * 1.03 - 1)
+    assert out.iloc[2] == pytest.approx(0.05) and out.index.equals(us)
+    with pytest.raises(stocks.StockDataError, match="no international row"):
+        SM.to_us_days(r.drop(pd.Timestamp("2000-01-06")), us)
+    with pytest.raises(stocks.StockDataError, match="after the last US date"):
+        SM.to_us_days(r, us[:2])
+
+
+def test_intl_mix_bars_on_the_fake_catalog(tmp_path, cfg, monkeypatch):  # noqa: F811
+    cat = built(tmp_path, cfg)
+    raw = tmp_path / "raw"
+    fred = (raw / "fred_DGS10.csv").read_bytes().replace(b"DGS10\n", b"DGS10\n1920-01-02,4.00\n", 1)
+    (raw / "fred_DGS10.csv").write_bytes(fred)
+    snap = json.loads((cat / "SNAPSHOT.json").read_text())
+    snap["raw"]["fred_DGS10.csv"]["sha256"] = sources.sha256_bytes(fred)
+    (cat / "SNAPSHOT.json").write_text(json.dumps(snap))
+    intl = tmp_path / "intl"
+    intl.mkdir()
+    body = french_zip([",Mkt-RF,SMB,HML,RF", "19991230, 5.00, 0, 0, 0.01", "19991231, 1.00, 0, 0, 0.01",
+                       "20191231, 2.00, 0, 0, 0.01", "20200101, 3.00, 0, 0, 0.01", "20200102, 4.00, 0, 0, 0.01",
+                       "20200103, 9.00, 0, 0, 0.01"])
+    (intl / SM.INTL_FILE).write_bytes(body)
+    with pytest.raises(stocks.StockDataError, match="not the pinned international"):
+        SM.intl_mix_bars("2020-01-02", raw, intl, cat, cfg)
+    monkeypatch.setattr(SM, "INTL_SHA256", sources.sha256_bytes(body))
+    out = SM.intl_mix_bars("2020-01-02", raw, intl, cat, cfg)
+    assert tuple(out) == ("MKT", "INTL", "BOND", "TBILL")
+    assert all(v.index.equals(out["MKT"].index) for v in out.values())
+    # the span starts at the first US date on or after the file's first day (1999-12-31 in the fake US rows)
+    assert str(out["MKT"].index[0].date()) == "1999-12-31" and len(out["MKT"]) == 3
+    c = out["INTL"]["close"].to_numpy()
+    assert c[1] / c[0] - 1 == pytest.approx(0.0201)  # 2019-12-31
+    assert c[2] / c[1] - 1 == pytest.approx(1.0301 * 1.0401 - 1)  # 2020-01-01 (US shut) folds into 01-02; 01-03 cut
+    us = SM.mix_bars("2020-01-02", raw, cat, cfg)
+    pd.testing.assert_frame_equal(out["MKT"], us["MKT"].iloc[-3:], check_exact=True)
+    # a file whose first day is itself a US date starts on that day
+    body2 = french_zip([",Mkt-RF,SMB,HML,RF", "19991231, 1.00, 0, 0, 0.01", "20191231, 2.00, 0, 0, 0.01",
+                        "20200102, 4.00, 0, 0, 0.01"])
+    (intl / SM.INTL_FILE).write_bytes(body2)
+    monkeypatch.setattr(SM, "INTL_SHA256", sources.sha256_bytes(body2))
+    assert str(SM.intl_mix_bars("2020-01-02", raw, intl, cat, cfg)["INTL"].index[0].date()) == "1999-12-31"
+
+
+def test_the_intl_grid_splits_each_stock_share_70_30():
+    g = R.intl_grid(10)
+    assert len(g) == 66 and R.US_SHARE == 0.7
+    for m, u in zip(g, R.grid(10), strict=True):
+        assert m["MKT"] == pytest.approx(0.7 * u["MKT"]) and m["INTL"] == pytest.approx(0.3 * u["MKT"])
+        assert abs(sum(m.values()) - 1) < 1e-12 and R.stock_share(m) == pytest.approx(u["MKT"])
+    assert R.APP_FUNDS == {"MKT": "SPY", "INTL": "VXUS", "BOND": "BND", "TBILL": "BIL"}
+
+
+def test_the_intl_card_skips_a_drop_before_the_span():
+    m = {"targets": {"MKT": 0.35, "INTL": 0.15, "BOND": 0.5, "TBILL": 0.0}, "mc_p95": -0.2, "max_drawdown": -0.25,
+         "drops": {"1987": float("nan"), "2008-09": -0.25, "2022": -0.2}, "1x": {"cagr": 0.07},
+         "growth_of_10000": 1e5, "trades_per_year": 0.5}
+    c = R.card("balanced", {"mix": m}, 1990, 2026)
+    assert c["mix"] == "35% US stocks, 15% international stocks, 50% bonds, 0% T-bills"
+    assert "2008-09 drop" in c["worst_real_fall"]
+
+
+def test_an_intl_dry_run_is_recomputed(tmp_path):
+    assert R.main(["--fast", "--intl", "--out-dir", str(tmp_path)]) == 0
+    s = json.loads((tmp_path / "summary.json").read_text())
+    assert s["mode"] == "intl" and s["runs"] == 4 * len(R.grid(50))
+    bars = R.synthetic_panel(True)
+    costs = StockCosts.from_yaml()
+    sp = s["sp500_standin"]
+    assert sp["targets"] == {"MKT": 1.0, "INTL": 0.0, "BOND": 0.0, "TBILL": 0.0}
+    for m in [sp] + [s["levels"][lvl]["mix"] for lvl in R.LEVELS]:
+        ret = NP.run(P.plain_mix, {"targets": m["targets"], "band": 0.05}, bars, costs)["ret"]
+        years = (ret.index[-1] - ret.index[0]).days / 365.25
+        assert m["1x"]["cagr"] == pytest.approx(np.prod(1 + ret) ** (1 / years) - 1, rel=1e-12)
+        dd = mc.block_bootstrap_drawdowns(ret.to_numpy(), mean_block=60, n_sims=200, seed=0)
+        assert m["mc_p95"] == pytest.approx(np.percentile(dd, 5))
+        assert m["drops"]["2022"] == pytest.approx(T.window_drawdown(ret, "2022-01-01", "2022-12-31"))
+    runs = pd.read_csv(tmp_path / "runs.csv")
+    assert len(runs) == 2 * len(R.grid(50)) and "INTL" in runs
+    launch = runs[runs["band"] == 0.05]
+    for lvl in R.LEVELS:
+        fits = launch[-launch["mc_p95"] <= s["budgets"][lvl]]
+        best = fits[fits["cagr_1x"] >= fits["cagr_1x"].max() - 1e-12].sort_values(["MKT", "BOND"]).iloc[0]
+        assert s["levels"][lvl]["mix"]["targets"]["INTL"] == best["INTL"]
+    ex = yaml.safe_load((tmp_path / "mixes_intl.yaml").read_text())
+    assert ex["app_funds"] == {"MKT": "SPY", "INTL": "VXUS", "BOND": "BND", "TBILL": "BIL"}
+    assert json.loads((tmp_path / "RUNLOG.jsonl").read_text().splitlines()[0])["mode"] == "intl"
+
+
+def test_each_real_mode_runs_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "git_state", lambda: ("abc", False))
+    runlog = tmp_path / "RUNLOG.jsonl"
+    runlog.write_text(json.dumps({"event": "start", "mode": "intl"}) + "\n")
+    monkeypatch.setattr(R, "RUNLOG", runlog)
+    assert R.main(["--intl"]) == 2
+    runlog.write_text(json.dumps({"event": "start"}) + "\n")  # the US run's record has no mode
+    assert R.main([]) == 2

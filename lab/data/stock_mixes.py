@@ -62,3 +62,53 @@ def mix_bars(
     r = bond_returns(fred["yield_pct"], dates)
     # the same New York dates give the same close times (stocks.close_times), so BOND lines up with MKT
     return {"MKT": base["MKT"], "BOND": stocks.index_bars(r), "TBILL": base["TBILL"]}
+
+
+# ---------- international stocks (owner, 2026-12-15: "Test non-US now"; PLAN.md section 7) ----------
+
+INTL_FILE = "developed_ex_us.zip"
+INTL_URL = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Developed_ex_US_3_Factors_Daily_CSV.zip"
+INTL_SHA256 = "96f4ea8fa22333718ece91f139e1ba38b372e3d3bd5f3277da30a289d91f8bd3"  # downloaded 2026-12-15
+INTL_RAW = stocks.DEFAULT_RAW.parent / "stocks_intl"
+
+
+def to_us_days(returns: pd.Series, us_dates: pd.DatetimeIndex) -> pd.Series:
+    """Daily returns compounded onto ``us_dates``: each US date takes every row after the previous US date through
+    itself (a day the US market was shut folds into the next US day); the first US date takes its own row only.
+    A US date with no row in its stretch, or rows after the last US date, raise ``StockDataError``."""
+    us_dates = pd.DatetimeIndex(us_dates)
+    r = returns.loc[returns.index >= us_dates[0]]
+    if len(r) and r.index[-1] > us_dates[-1]:
+        raise stocks.StockDataError("INTL: rows after the last US date")
+    slot = us_dates.searchsorted(r.index, side="left")
+    growth = pd.Series(1.0 + r.to_numpy(float)).groupby(slot).prod()
+    if len(growth) != len(us_dates) or not (growth.index.to_numpy() == np.arange(len(us_dates))).all():
+        raise stocks.StockDataError("INTL: a US date has no international row")
+    return pd.Series(growth.to_numpy() - 1.0, index=us_dates, name="intl")
+
+
+def intl_mix_bars(
+    end_day: str,
+    raw_dir: Path = stocks.DEFAULT_RAW,
+    intl_dir: Path = INTL_RAW,
+    catalog_dir: Path = stocks.DEFAULT_CATALOG,
+    config_dir: Path | None = None,
+) -> dict[str, pd.DataFrame]:
+    """``{"MKT", "INTL", "BOND", "TBILL"}`` from the international file's first day through ``end_day``: MKT, BOND and
+    TBILL as :func:`mix_bars` (cut to the same span), INTL from French's developed ex-US market (Mkt-RF + RF, in
+    US dollars), its file's SHA-256 pinned (:data:`INTL_SHA256`)."""
+    us = mix_bars(end_day, raw_dir, catalog_dir, config_dir)
+    raw = (Path(intl_dir) / INTL_FILE).read_bytes()
+    if sources.sha256_bytes(raw) != INTL_SHA256:
+        raise stocks.StockDataError(f"{INTL_FILE} is not the pinned international file")
+    intl, _ = stocks.parse_french(raw)
+    end = pd.Timestamp(end_day)
+    intl = intl.loc[intl.index <= end, "mkt"]
+    dates = us["MKT"].index.tz_convert(stocks.CLOSE_TZ).tz_localize(None).normalize()
+    keep = dates >= intl.index[0]
+    first = int(np.argmax(keep))
+    r = to_us_days(intl, dates[first:])
+    out = {"MKT": us["MKT"].iloc[first:]}
+    out["INTL"] = stocks.index_bars(r)
+    out["BOND"], out["TBILL"] = us["BOND"].iloc[first:], us["TBILL"].iloc[first:]
+    return out

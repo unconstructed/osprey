@@ -46,3 +46,15 @@ level, shares, rule, the figures), and a short list of open research items.
 ## 6. Guards
 A dirty tree refuses a real run; the run is logged in RUNLOG.jsonl before data is read; a row after 2026-10-30 stops
 it; the full test tier passes on the run's commit (hard rule 11).
+
+## 7. International stocks (owner, 2026-12-15: "Test non-US now"; added after the US-only run, before any
+international number was computed)
+- **Data:** French's developed-markets ex-US daily market return (`Developed_ex_US_3_Factors_Daily_CSV.zip`,
+  Mkt-RF + RF, in US dollars, 1990-07-02 on; SHA-256 `96f4ea8f…` pinned in `lab/data/stock_mixes.py`). It has no
+  emerging markets (VXUS holds about a quarter in them) and its closes are earlier in the day than the US close. A
+  day the US market was shut folds into the next US day. Span: 1990-07-02 .. 2026-10-30, so no 1987.
+- **Mixes:** the same 66, with each stock share split as the app holds it: 70% US, 30% international (not searched).
+  Same rule, costs, measures and level choice (ties to the fewer stocks, then the fewer bonds). The all-US-stock mix
+  on the same span is reported as the S&P 500 stand-in. The US-only 1976-on results stay as they are.
+- **App funds:** MKT -> SPY, INTL -> VXUS, BOND -> BND, TBILL -> BIL (stand-ins: BND is a broad bond fund, shorter than
+  the 10-year Treasury series; VXUS adds emerging markets).
