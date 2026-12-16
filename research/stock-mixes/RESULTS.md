@@ -55,3 +55,25 @@ its placeholder budget. No mix's real fall in any listed drop went past its budg
 
 Files: `summary.json`, `summary_intl.json`, `RUNLOG.jsonl`; the app's mixes in `exports/stock-mixes/mixes.yaml`
 (US only) and `mixes_intl.yaml` (SPY/VXUS/BND/BIL); every run in `results/stock-mixes/`.
+
+## C. The five mixes on real fund prices (PLAN.md section 8; 2007-05-30 .. 2026-12-15)
+
+Tiingo's dividend-adjusted closes of SPY, VEU (until VXUS starts, 2011-01-31), VXUS, BND and BIL, fund fees
+included. The five mixes as chosen above, nothing re-chosen. In brackets: the same mix in table A.
+
+| Level (budget) | Bad stretch (1 in 20) | 2008-09 | 2020 | 2022 | Return/yr (2x costs) | Trades/yr |
+|---|---|---|---|---|---|---|
+| Cash-first (10%) | 9.6% (8.9%) | 5.6% (4.5%) | 4.8% (4.0%) | 8.0% (8.2%) | 2.8% (2.8%) | 0.2 |
+| Steady (20%) | **23.2%** (19.5%) | 16.9% (14.3%) | 11.3% (8.6%) | 13.8% (15.3%) | 4.5% (4.5%) | 0.4 |
+| Balanced (30%) | **32.8%** (26.9%) | 23.7% (18.4%) | 15.8% (10.2%) | 19.4% (21.3%) | 5.5% (5.5%) | 0.6 |
+| Bold (40%) | **44.7%** (37.9%) | 36.0% (31.6%) | 20.8% (17.2%) | 21.5% (22.5%) | 6.8% (6.8%) | 0.8 |
+| Explorer (50%) | **50.4%** (44.8%) | 41.7% (38.4%) | 24.2% (21.3%) | 22.3% (23.5%) | 7.2% (7.2%) | 0.6 |
+| SPY alone | 63.3% | 55.2% | 33.7% | 24.5% | 10.0% | 0 |
+
+- **Flag (PLAN section 8):** on real funds the bad-stretch fall of Steady, Balanced, Bold and Explorer is past its
+  budget (bold). Every real fall is still within its budget; Cash-first fits on both counts. Nothing was changed.
+- Why worse than the study: 2008-09 weighs more in 19.5 years than in 36; international stocks (VEU) fell harder in
+  2008; and BND fell 5% in two days in March 2020, which the Treasury series did not.
+- 2022 is a little milder on real funds: BND holds shorter bonds than the 10-year Treasury series.
+- Returns are lower than table A because these years are different years (2007-2026, low interest rates for long),
+  and fund fees are included.

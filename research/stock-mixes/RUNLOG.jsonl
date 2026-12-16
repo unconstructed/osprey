@@ -2,3 +2,5 @@
 {"event": "done", "seconds": 160.8}
 {"budgets": {"balanced": 0.3, "bold": 0.4, "cash_first": 0.1, "explorer": 0.5, "steady": 0.2}, "commit": "923a20942acc79dddc8f2a45afec960c64ba17e7", "dirty": false, "end_day": "2026-10-30", "event": "start", "fast": false, "mode": "intl", "settings": {"mc_block": 60, "mc_sims": 10000, "step": 10, "workers": 4}}
 {"event": "done", "mode": "intl", "seconds": 105.2}
+{"commit": "13c29d75209a1af647805f7711e572c866860520", "dirty": false, "end_day": "2026-12-15", "event": "start", "fast": false, "mode": "funds", "pins": {"BIL": "d3c352c7aeaf8cf2095a531a66dd185daff8bf4f1efe355db13c0780bbbf5d65", "BND": "d01fa2039f304eee32d022c59bf800acd2d050138e2baeaccf2cb94d8aee1034", "SPY": "bbd241237043d1748d073513c7cf007059692405a06715f34fce1238a033b249", "VEU": "13dc53bde429f8427eae089a8b9f9e006bf0d14d27906e68cc2a10fdd9cb9229", "VXUS": "1b40e3c5fe990def4cc7f63e71f41fcd9b5a48ef3ac2edead486da5172b14bdc"}}
+{"event": "done", "mode": "funds", "seconds": 10.6}
