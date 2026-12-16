@@ -1,0 +1,364 @@
+{
+  "commit": "8f5de94801af0722264f4574ba33f03abe4a6929",
+  "counts": {
+    "counted_runs": 1047,
+    "prior_run_trials": 0,
+    "s2_trials": 3247,
+    "search_trials": 5447
+  },
+  "dirty": true,
+  "failed": [
+    "G6",
+    "PBO"
+  ],
+  "fold_params": [
+    {
+      "band": 0.01883828655025243,
+      "drop": 0.05490478567689925,
+      "lookback": 287,
+      "move": 0.8671312139073514
+    },
+    {
+      "band": 0.007400907056675388,
+      "drop": 0.05001095250479344,
+      "lookback": 60,
+      "move": 0.8361916103211113
+    },
+    {
+      "band": 0.020768484070920055,
+      "drop": 0.0516679893285671,
+      "lookback": 271,
+      "move": 0.8635009300788092
+    },
+    {
+      "band": 0.0167886676994189,
+      "drop": 0.05039970892386993,
+      "lookback": 242,
+      "move": 0.9534188429309939
+    },
+    {
+      "band": 0.025226282177145204,
+      "drop": 0.051728945165223146,
+      "lookback": 251,
+      "move": 0.9196285720948183
+    }
+  ],
+  "folds": [
+    {
+      "test_end": "1997-12-31",
+      "test_start": "1993-01-04",
+      "train_rows": 4298
+    },
+    {
+      "test_end": "2002-12-31",
+      "test_start": "1998-01-02",
+      "train_rows": 5562
+    },
+    {
+      "test_end": "2007-12-31",
+      "test_start": "2003-01-02",
+      "train_rows": 6818
+    },
+    {
+      "test_end": "2012-12-31",
+      "test_start": "2008-01-02",
+      "train_rows": 8076
+    },
+    {
+      "test_end": "2014-12-31",
+      "test_start": "2013-01-02",
+      "train_rows": 9335
+    }
+  ],
+  "gates": {
+    "G1": {
+      "holds": true,
+      "windows": {
+        "2000-02": {
+          "b1": -0.29263604250674635,
+          "holds": true,
+          "ratio": 0.5530216848667726,
+          "s": -0.16183407727982535
+        },
+        "2008-09": {
+          "b1": -0.35608048139112947,
+          "holds": true,
+          "ratio": 0.20516439536772904,
+          "s": -0.07305503666686097
+        }
+      }
+    },
+    "G2": {
+      "cagr_b1": 0.07140339675064133,
+      "cagr_s": 0.06931392993256069,
+      "holds": true
+    },
+    "G3": {
+      "holds": true,
+      "sharpe_b1": 0.6792920697252051,
+      "sharpe_b2": 0.737544889534319,
+      "sharpe_s": 0.9751447405533201
+    },
+    "G4": {
+      "budget": 0.3,
+      "holds": true,
+      "levels_within": [
+        "steady",
+        "balanced",
+        "bold",
+        "explorer"
+      ],
+      "mc_p95_worst_fall": -0.18052990656512824
+    },
+    "G5": {
+      "buybacks": 25,
+      "holds": true,
+      "resold_within_30d": 4,
+      "share": 0.16
+    },
+    "G6": {
+      "b3_draws": 1000,
+      "b3_p": 0.000999000999000999,
+      "b3_p50": 0.645499506727621,
+      "b3_p95": 0.7880061230956478,
+      "dsr_report_effective": 0.9997007218621768,
+      "dsr_report_raw": 0.9745606624589654,
+      "dsr_strict": 0.9408786378443847,
+      "holds": false,
+      "r0_sharpe": 0.9923283485417054,
+      "trials_counted": 6494
+    },
+    "G7": {
+      "G1": {
+        "holds": true,
+        "windows": {
+          "2000-02": {
+            "b1": -0.29263604250674635,
+            "holds": true,
+            "ratio": 0.5530216848667726,
+            "s": -0.16183407727982535
+          },
+          "2008-09": {
+            "b1": -0.35608048139112947,
+            "holds": true,
+            "ratio": 0.20516439536772904,
+            "s": -0.07305503666686097
+          }
+        }
+      },
+      "G2": {
+        "cagr_b1": 0.0528145257794832,
+        "cagr_s": 0.05081305581570672,
+        "holds": true
+      },
+      "G3": {
+        "holds": true,
+        "sharpe_b1": 0.5521746183522033,
+        "sharpe_b2": 0.6071601333035851,
+        "sharpe_s": 0.7893108752666574
+      },
+      "holds": true,
+      "years_removed": [
+        1995,
+        2013
+      ]
+    },
+    "G8": {
+      "G1": {
+        "holds": true,
+        "windows": {
+          "2000-02": {
+            "b1": -0.2927237705504805,
+            "holds": true,
+            "ratio": 0.5675271702333851,
+            "s": -0.1661286931605609
+          },
+          "2008-09": {
+            "b1": -0.3561711736711983,
+            "holds": true,
+            "ratio": 0.20791579679299946,
+            "s": -0.07405361336854499
+          }
+        }
+      },
+      "G2": {
+        "cagr_b1": 0.07133806568750689,
+        "cagr_s": 0.06832129400044518,
+        "holds": true
+      },
+      "G3": {
+        "holds": true,
+        "sharpe_b1": 0.6787336945093925,
+        "sharpe_b2": 0.736848008847239,
+        "sharpe_s": 0.9622982190081448
+      },
+      "holds": true
+    }
+  },
+  "hashes": {
+    "config/costs_stocks.yaml": "a29c8acab6cefe07edf4b275e8856dacae2944ad1bdf6af7df314e424e07a290",
+    "config/risk_levels_stocks.yaml": "3e3434381f93af28494daff7ac4a25e216f50d03eff00ccfcedbf80b9c9370d3",
+    "config/splits_stocks.yaml": "cc9aff065a62909eb447a550d3e3d62c75afb9cbd455ceba82bfdce85ad09fd1",
+    "lab/runner/dropguard.py": "7860cd7ec2d6e7f6beefb339a615639dcd32860ecbed6463c46dce177c44e062",
+    "lab/runner/trendswitch.py": "24e1c73f48bf7a9c46572d972c55896a64cbf42a3f91aa157ca0a39dabc74f0c",
+    "research/guard-mix-stocks/PLAN.md": "bf5f469d390e43acfb373af04785a479ae84e2b212741ce033326e281277cf94",
+    "research/guard-mix-stocks/run.py": "705ad2b5aaf64d963cedc8dfe8c6f7e81a19cd400bc02395b2c484d01dccc6a6"
+  },
+  "report": {
+    "dsr_effective_count": 0.9997007218621768,
+    "dsr_raw_count": 0.9745606624589654,
+    "mc_drawdown_median": -0.12994431763899172,
+    "mc_drawdown_worst5pct": -0.19608031563267522,
+    "oos_max_drawdown": -0.16183407727985755,
+    "oos_sharpe_annual": 0.9751447405533512,
+    "oos_total_return": 3.363918842567055,
+    "pbo_mean": 0.2952380952380952,
+    "trials_effective": 6.724775204914561,
+    "trials_raw": 1000.0,
+    "wf_efficiency": 0.6348032011174094
+  },
+  "reported": {
+    "after_tax_end_over_start": {
+      "b1": 3.8995810182069355,
+      "note": "placeholder rates 37% / 20%; R0 is S's stitched path run as one book",
+      "pre_tax_b1": 4.678479578079361,
+      "pre_tax_r0": 4.512318561271178,
+      "r0": 3.7030497492238355
+    },
+    "avg_stock_weight": 0.48253803364519615,
+    "b2_prime": {
+      "cagr": 0.06755736991889094,
+      "sharpe": 0.7260046656912292
+    },
+    "b4_market": {
+      "cagr": 0.09369641406376195,
+      "max_drawdown": -0.5389704305819667,
+      "sharpe": 0.5747778639300453
+    },
+    "deep_in_sample": {
+      "1987": {
+        "b1": -0.20465206468843344,
+        "theta_final": -0.08769766507570032
+      }
+    },
+    "max_drawdown": {
+      "b1": -0.3560804813911306,
+      "b2": -0.28605538829688026,
+      "s": -0.16183407727982468
+    },
+    "seed_b": {
+      "params": [
+        {
+          "band": 0.03062501771994892,
+          "drop": 0.05880378327367765,
+          "lookback": 121,
+          "move": 0.7744162491491162
+        },
+        {
+          "band": 0.03324138887313396,
+          "drop": 0.15153935299228893,
+          "lookback": 67,
+          "move": 0.7156947532251767
+        },
+        {
+          "band": 0.02934561744044477,
+          "drop": 0.05008161027864063,
+          "lookback": 299,
+          "move": 0.872788775228137
+        },
+        {
+          "band": 0.046850750212527666,
+          "drop": 0.05742295447411231,
+          "lookback": 158,
+          "move": 0.9956939035357363
+        },
+        {
+          "band": 0.01902439462628798,
+          "drop": 0.05390194151388213,
+          "lookback": 244,
+          "move": 0.9892649078558798
+        }
+      ],
+      "seed": 7,
+      "sharpe": 0.76079519810015
+    },
+    "switches_per_year": 2.2742839352428392,
+    "time_out_share": 0.2438188052698069,
+    "windows": {
+      "2000-02": {
+        "b1": -0.29263604250674635,
+        "b2": -0.2336975085966313,
+        "s": -0.16183407727982535
+      },
+      "2008-09": {
+        "b1": -0.35608048139112947,
+        "b2": -0.2860553882968807,
+        "s": -0.07305503666686097
+      }
+    }
+  },
+  "rows": 5536,
+  "seconds": 196.2,
+  "settings": {
+    "b3_draws": 1000,
+    "b3_min_offset": 252,
+    "block_years": 5,
+    "final_seed": 99000,
+    "first_test_year": 1993,
+    "last_year": 2014,
+    "mc_block": 60,
+    "mc_sims": 10000,
+    "n_trials": 200,
+    "seeds": [
+      0,
+      7
+    ],
+    "warmup": 400,
+    "workers": 4
+  },
+  "snapshot": "d5c95c2ed84803df",
+  "span": [
+    "1993-01-05 21:00:00+00:00",
+    "2014-12-31 21:00:00+00:00"
+  ],
+  "standing": {
+    "pbo_holds": false,
+    "pbo_mean": 0.2952380952380952,
+    "plateau": {
+      "bandx0.8": 0.9546680912282172,
+      "bandx1.2": 0.976669282885986,
+      "dropx0.8": 0.8860996290019748,
+      "dropx1.2": 0.9352405180837278,
+      "lookbackx0.8": 1.012209819751844,
+      "lookbackx1.2": 0.9396756144097459,
+      "movex0.8": 0.9512247309318702,
+      "movex1.2": 0.9754602111805929
+    },
+    "plateau_holds": true,
+    "regimes": {
+      "b1": {
+        "bear": -1.0532483585171728,
+        "bull": 1.7328253801391225,
+        "sideways": 0.3204229783780504
+      },
+      "excess_over_b1": {
+        "bear": 0.8936133359687407,
+        "bull": -0.8030954643589927,
+        "sideways": -0.13343509421267918
+      },
+      "s": {
+        "bear": -0.47741841042045946,
+        "bull": 1.2382264817322237,
+        "sideways": 0.2391919286882358
+      }
+    },
+    "regimes_holds": false
+  },
+  "theta_final": {
+    "band": 0.026586440422796332,
+    "drop": 0.05062217848158809,
+    "lookback": 275,
+    "move": 0.981741983055157
+  },
+  "verdict": "NOT A CANDIDATE"
+}

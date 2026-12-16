@@ -1,0 +1,360 @@
+{
+ "budgets": {
+  "balanced": 0.3,
+  "bold": 0.4,
+  "cash_first": 0.1,
+  "explorer": 0.5,
+  "steady": 0.2
+ },
+ "commit": "4a9638050d883851125f6d02595149dad69079d8",
+ "levels": {
+  "balanced": {
+   "budget": 0.3,
+   "card": {
+    "bad_stretch": "In a bad stretch (1 in 20 simulated histories) it fell up to 27.4%.",
+    "fall_2022": "In 2022, when stocks and bonds fell together, it fell 21.0%.",
+    "growth": "$10,000 in 1976 grew to about $831,023 by 2026.",
+    "mix": "40% US stocks, 60% bonds, 0% T-bills",
+    "return": "It averaged 9.1% a year after costs, 1976-2026.",
+    "trades": "It rebalances about 0.6 times a year.",
+    "worst_real_fall": "Its worst real fall was 21.4% (1976-2026); in the 2022 drop it fell 21.0%."
+   },
+   "drops_past_budget": [],
+   "mix": {
+    "1x": {
+     "cagr": 0.09086439572980387,
+     "sharpe": 1.127443285624022
+    },
+    "2x": {
+     "cagr": 0.09081472727816875,
+     "sharpe": 1.1268593387370522
+    },
+    "band": 0.05,
+    "drops": {
+     "1987": -0.16962760872915983,
+     "2000-02": -0.09893497518971905,
+     "2008-09": -0.16886118139182427,
+     "2020": -0.11673952008115684,
+     "2022": -0.20985057504626115
+    },
+    "growth_of_10000": 831023.459962883,
+    "max_drawdown": -0.21417776074838923,
+    "mc_p95": -0.27421507100235415,
+    "targets": {
+     "BOND": 0.6,
+     "MKT": 0.4,
+     "TBILL": 0.0
+    },
+    "trades_per_year": 0.5902871303129882
+   },
+   "plain_monthly": {
+    "1x": {
+     "cagr": 0.09032982316303761,
+     "sharpe": 1.1250783617524047
+    },
+    "2x": {
+     "cagr": 0.09019379151724549,
+     "sharpe": 1.123511629258003
+    },
+    "band": 0.0,
+    "drops": {
+     "1987": -0.16237829398871584,
+     "2000-02": -0.10776400385166163,
+     "2008-09": -0.18202167657159973,
+     "2020": -0.1096328427332165,
+     "2022": -0.20611618605451154
+    },
+    "growth_of_10000": 810577.1321329891,
+    "max_drawdown": -0.2099604592214105,
+    "mc_p95": -0.2746259909203727,
+    "targets": {
+     "BOND": 0.6,
+     "MKT": 0.4,
+     "TBILL": 0.0
+    },
+    "trades_per_year": 12.00250498303076
+   }
+  },
+  "bold": {
+   "budget": 0.4,
+   "card": {
+    "bad_stretch": "In a bad stretch (1 in 20 simulated histories) it fell up to 37.2%.",
+    "fall_2022": "In 2022, when stocks and bonds fell together, it fell 22.3%.",
+    "growth": "$10,000 in 1976 grew to about $1,464,942 by 2026.",
+    "mix": "60% US stocks, 40% bonds, 0% T-bills",
+    "return": "It averaged 10.3% a year after costs, 1976-2026.",
+    "trades": "It rebalances about 0.6 times a year.",
+    "worst_real_fall": "Its worst real fall was 30.6% (1976-2026); in the 2008-09 drop it fell 30.6%."
+   },
+   "drops_past_budget": [],
+   "mix": {
+    "1x": {
+     "cagr": 0.10310079351239221,
+     "sharpe": 0.9925208206668972
+    },
+    "2x": {
+     "cagr": 0.10305012010520076,
+     "sharpe": 0.9920701162430919
+    },
+    "band": 0.05,
+    "drops": {
+     "1987": -0.2083992530925748,
+     "2000-02": -0.23835436460390513,
+     "2008-09": -0.30644485023471246,
+     "2020": -0.18040449846428608,
+     "2022": -0.22260103226332062
+    },
+    "growth_of_10000": 1464941.9043234098,
+    "max_drawdown": -0.3064448502347129,
+    "mc_p95": -0.37197156650688523,
+    "targets": {
+     "BOND": 0.4,
+     "MKT": 0.6,
+     "TBILL": 0.0
+    },
+    "trades_per_year": 0.5706108926358886
+   },
+   "plain_monthly": {
+    "1x": {
+     "cagr": 0.10218367388186156,
+     "sharpe": 0.9893748606926821
+    },
+    "2x": {
+     "cagr": 0.10204604493830471,
+     "sharpe": 0.9881705018235237
+    },
+    "band": 0.0,
+    "drops": {
+     "1987": -0.20431794189325003,
+     "2000-02": -0.24096187579653883,
+     "2008-09": -0.31427107818802824,
+     "2020": -0.18504770955046612,
+     "2022": -0.21918731389314328
+    },
+    "growth_of_10000": 1404306.972560672,
+    "max_drawdown": -0.3142710781880268,
+    "mc_p95": -0.37603393640067373,
+    "targets": {
+     "BOND": 0.4,
+     "MKT": 0.6,
+     "TBILL": 0.0
+    },
+    "trades_per_year": 12.00250498303076
+   }
+  },
+  "cash_first": {
+   "budget": 0.1,
+   "card": {
+    "bad_stretch": "In a bad stretch (1 in 20 simulated histories) it fell up to 8.5%.",
+    "fall_2022": "In 2022, when stocks and bonds fell together, it fell 7.7%.",
+    "growth": "$10,000 in 1976 grew to about $185,128 by 2026.",
+    "mix": "10% US stocks, 30% bonds, 60% T-bills",
+    "return": "It averaged 5.9% a year after costs, 1976-2026.",
+    "trades": "It rebalances about 0.3 times a year.",
+    "worst_real_fall": "Its worst real fall was 8.0% (1976-2026); in the 2022 drop it fell 7.7%."
+   },
+   "drops_past_budget": [],
+   "mix": {
+    "1x": {
+     "cagr": 0.05910517398629045,
+     "sharpe": 1.991191444940584
+    },
+    "2x": {
+     "cagr": 0.059077883490909366,
+     "sharpe": 1.9902851074255048
+    },
+    "band": 0.05,
+    "drops": {
+     "1987": -0.05223109195254694,
+     "2000-02": -0.02243146428179099,
+     "2008-09": -0.043654677798213526,
+     "2020": -0.036675371436598825,
+     "2022": -0.07746687020108867
+    },
+    "growth_of_10000": 185128.15608071708,
+    "max_drawdown": -0.07953920578925833,
+    "mc_p95": -0.0847290515307729,
+    "targets": {
+     "BOND": 0.3,
+     "MKT": 0.1,
+     "TBILL": 0.6
+    },
+    "trades_per_year": 0.2754673274793945
+   },
+   "plain_monthly": {
+    "1x": {
+     "cagr": 0.05807670932074527,
+     "sharpe": 2.014959709466606
+    },
+    "2x": {
+     "cagr": 0.057994114135312635,
+     "sharpe": 2.0121839649560664
+    },
+    "band": 0.0,
+    "drops": {
+     "1987": -0.048236439177849366,
+     "2000-02": -0.021084867399323914,
+     "2008-09": -0.042354188358050826,
+     "2020": -0.03176237422855699,
+     "2022": -0.08125154169335136
+    },
+    "growth_of_10000": 176209.20410537493,
+    "max_drawdown": -0.08292509002029824,
+    "mc_p95": -0.08725954350443194,
+    "targets": {
+     "BOND": 0.3,
+     "MKT": 0.1,
+     "TBILL": 0.6
+    },
+    "trades_per_year": 12.00250498303076
+   }
+  },
+  "explorer": {
+   "budget": 0.5,
+   "card": {
+    "bad_stretch": "In a bad stretch (1 in 20 simulated histories) it fell up to 49.8%.",
+    "fall_2022": "In 2022, when stocks and bonds fell together, it fell 24.1%.",
+    "growth": "$10,000 in 1976 grew to about $2,426,039 by 2026.",
+    "mix": "80% US stocks, 20% bonds, 0% T-bills",
+    "return": "It averaged 11.4% a year after costs, 1976-2026.",
+    "trades": "It rebalances about 0.3 times a year.",
+    "worst_real_fall": "Its worst real fall was 43.1% (1976-2026); in the 2008-09 drop it fell 43.1%."
+   },
+   "drops_past_budget": [],
+   "mix": {
+    "1x": {
+     "cagr": 0.1141042068041378,
+     "sharpe": 0.8597297408105689
+    },
+    "2x": {
+     "cagr": 0.11407073133561552,
+     "sharpe": 0.8595056579954706
+    },
+    "band": 0.05,
+    "drops": {
+     "1987": -0.26594142719864955,
+     "2000-02": -0.36084931761274197,
+     "2008-09": -0.4308886988662094,
+     "2020": -0.27625742899419903,
+     "2022": -0.24138536776171793
+    },
+    "growth_of_10000": 2426038.5997865046,
+    "max_drawdown": -0.4308886988662105,
+    "mc_p95": -0.49761659012394416,
+    "targets": {
+     "BOND": 0.2,
+     "MKT": 0.8,
+     "TBILL": 0.0
+    },
+    "trades_per_year": 0.3344960405106933
+   },
+   "plain_monthly": {
+    "1x": {
+     "cagr": 0.11272262290715496,
+     "sharpe": 0.8578395850339176
+    },
+    "2x": {
+     "cagr": 0.11262620279824875,
+     "sharpe": 0.8571976608496142
+    },
+    "band": 0.0,
+    "drops": {
+     "1987": -0.2670419045461633,
+     "2000-02": -0.37090681326894215,
+     "2008-09": -0.4385785934321248,
+     "2020": -0.26530217563284264,
+     "2022": -0.2367564068194974
+    },
+    "growth_of_10000": 2277768.2229854316,
+    "max_drawdown": -0.4385785934321248,
+    "mc_p95": -0.5009126482560493,
+    "targets": {
+     "BOND": 0.2,
+     "MKT": 0.8,
+     "TBILL": 0.0
+    },
+    "trades_per_year": 12.00250498303076
+   }
+  },
+  "steady": {
+   "budget": 0.2,
+   "card": {
+    "bad_stretch": "In a bad stretch (1 in 20 simulated histories) it fell up to 19.3%.",
+    "fall_2022": "In 2022, when stocks and bonds fell together, it fell 14.9%.",
+    "growth": "$10,000 in 1976 grew to about $454,838 by 2026.",
+    "mix": "30% US stocks, 40% bonds, 30% T-bills",
+    "return": "It averaged 7.8% a year after costs, 1976-2026.",
+    "trades": "It rebalances about 0.5 times a year.",
+    "worst_real_fall": "Its worst real fall was 15.2% (1976-2026); in the 2022 drop it fell 14.9%."
+   },
+   "drops_past_budget": [],
+   "mix": {
+    "1x": {
+     "cagr": 0.07800400908647731,
+     "sharpe": 1.3097460590420293
+    },
+    "2x": {
+     "cagr": 0.0779631589188996,
+     "sharpe": 1.3090949803899765
+    },
+    "band": 0.05,
+    "drops": {
+     "1987": -0.12573048455770364,
+     "2000-02": -0.07354512304630256,
+     "2008-09": -0.12827740027133983,
+     "2020": -0.09357624965375544,
+     "2022": -0.14851273146932675
+    },
+    "growth_of_10000": 454837.6123123862,
+    "max_drawdown": -0.1518836072188704,
+    "mc_p95": -0.19312977967325057,
+    "targets": {
+     "BOND": 0.4,
+     "MKT": 0.3,
+     "TBILL": 0.3
+    },
+    "trades_per_year": 0.4919059419274902
+   },
+   "plain_monthly": {
+    "1x": {
+     "cagr": 0.07764909665733444,
+     "sharpe": 1.3270695591138506
+    },
+    "2x": {
+     "cagr": 0.0775231166496031,
+     "sharpe": 1.3250388247564464
+    },
+    "band": 0.0,
+    "drops": {
+     "1987": -0.11633212668728232,
+     "2000-02": -0.0711257134795753,
+     "2008-09": -0.140289708360417,
+     "2020": -0.08338717261628259,
+     "2022": -0.14719451661738203
+    },
+    "growth_of_10000": 447289.163471246,
+    "max_drawdown": -0.1501585262537093,
+    "mc_p95": -0.19214715460686105,
+    "targets": {
+     "BOND": 0.4,
+     "MKT": 0.3,
+     "TBILL": 0.3
+    },
+    "trades_per_year": 12.00250498303076
+   }
+  }
+ },
+ "rows": 12814,
+ "runs": 264,
+ "seconds": 160.8,
+ "settings": {
+  "mc_block": 60,
+  "mc_sims": 10000,
+  "step": 10,
+  "workers": 4
+ },
+ "span": [
+  "1976-01-02 21:00:00+00:00",
+  "2026-10-30 20:00:00+00:00"
+ ]
+}
