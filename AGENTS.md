@@ -64,7 +64,7 @@ uv sync
 uv run python -c "import nautilus_trader as nt; print(nt.__version__)"
 ```
 
-Commit `uv.lock` after the first `uv sync` so every machine gets identical package versions.
+`uv.lock` is committed, so every machine gets identical package versions.
 
 Optional, added only when needed (ask the owner first):
 - `ray[tune]`: multi-machine sweeps (see [research-methods.md: Compute plan](research-methods.md#compute-plan))
@@ -74,24 +74,7 @@ Optional, added only when needed (ask the owner first):
 
 ### 3. `.gitignore`
 
-```
-.env
-.env.*
-.venv/
-__pycache__/
-.ipynb_checkpoints/
-.pytest_cache/
-.ruff_cache/
-/data/          # leading slash: ignore only the top-level folder, not lab/data/
-/results/
-/mlruns/
-/mlflow.db      # the empty store a plain `mlflow ui` creates; ours is mlruns/mlflow.db
-*.parquet
-.hypothesis/
-mutants/
-.coverage
-htmlcov/
-```
+The committed [`.gitignore`](.gitignore) is the list: secrets (`.env*`), the venv and caches, and the top-level `/data/`, `/results/`, `/mlruns/` and `/mlflow.db` (leading slash, so `lab/data/` is not ignored), `*.parquet`, and test leftovers (`.hypothesis/`, `mutants/`, `.coverage*`, `htmlcov/`).
 
 ## Repo layout
 
@@ -99,13 +82,14 @@ htmlcov/
 osprey/
 ├── CLAUDE.md                    # tells Claude Code to read AGENTS.md and TESTING.md first
 ├── docs/app/                    # the Osprey app plan: features, product, technical, business
+├── docs/stocks/                 # stock research rules (phase-0.md) and the any-assets runner plan
+├── docs/testing-history.md      # text moved out of TESTING.md, verbatim
 ├── AGENTS.md
 ├── TESTING.md                   # testing standard, bug log, open test work
 ├── .claude/agents/              # role files (see Desk roles)
 ├── config/
-│   ├── splits.yaml              # global train / validate / test date ranges
-│   ├── costs.yaml               # DEX cost model assumptions
-│   └── risk_levels.yaml         # drawdown budgets and coin lists per risk level
+│   ├── splits.yaml, costs.yaml, risk_levels.yaml   # crypto: date windows, measured DEX costs, risk levels
+│   └── *_stocks.yaml            # the same three for US stocks and funds (owner-approved 2026-12-12)
 ├── lab/
 │   ├── data/                    # loaders, downloaders, quality checks, catalog writer, panels, synthetic test data (built)
 │   ├── costs/                   # Nautilus fee model for Base DEX trading (built, milestone 2)
@@ -117,7 +101,7 @@ osprey/
 │   └── reports/                 # audit reports and tearsheets
 ├── scripts/                     # demo.py (end-to-end demo on synthetic data); Nautilus throughput and real-data parity checks
 ├── strategies/<name>/           # strategy.py, params.yaml, README.md
-├── research/                    # notebooks and scratch; never imported by lab/ or strategies/
+├── research/                    # pre-registered studies (PLAN, RESULTS, AUDIT), scratch, and BACKLOG.md; never imported by lab/ or strategies/
 ├── exports/<name>/              # approved, pinned configs for production
 ├── reports/<name>/<date>.md     # audit reports (committed); director reviews in reports/director/
 ├── data/                        # git-ignored: raw downloads and the Nautilus catalog
@@ -135,6 +119,8 @@ osprey/
 | Coinbase public REST candles | Recent candles | Free | Cross-check, and the closest match to Base prices |
 | 0x Swap API price quotes (`api.0x.org`; approved, owner, 2026-11-25) | Indicative prices for swaps on Base at several trade sizes; read only, no order is ever sent | Free API key, in `.env` or the environment's secure store, never in code, chat or logs | Measuring the pool fee, aggregator fee and slippage for `config/costs.yaml` |
 | A public Base RPC (read only; approved, owner, 2026-11-25) | Gas prices and cbBTC/USDC pool prices on Base | Free | Measuring gas and the gap between cbBTC on Base and BTC on Coinbase |
+| Kenneth French data library (`mba.tuck.dartmouth.edu`) | US stock market and T-bill daily returns from 1926; daily factor portfolios (US and developed markets) | Free | Stock studies (`lab/data/stocks.py`, `lab/data/factors.py`; stored from 1976 only, owner, 2026-12-14) |
+| FRED (`fred.stlouisfed.org`) | Interest rates and 10-year Treasury yields | Free | Stock studies: T-bills and the rebuilt bond fund (`lab/data/stock_mixes.py`) |
 | Tardis (Nautilus integration) | Tick and order book data | Paid | Later, only if a strategy needs intraday detail |
 | CoinAPI (Nautilus adapter, flat files) | Normalized multi-exchange data | Paid | Later, same |
 
@@ -151,7 +137,7 @@ Production trades happen on Base (cbBTC, ETH, USDC). Exchange candles are a prox
 
 Every backtest runs with the cost model on. A zero-cost backtest is not a result.
 
-Production trades are swaps on Base through the 0x aggregator. Costs per trade = pool fee + aggregator fee (if any) + slippage (grows with trade size) + gas (we sponsor it, so it's our cost). Implement these as Nautilus v2 fee and fill model subclasses in `lab/costs/`.
+Production trades are swaps on Base through the 0x aggregator. Costs per trade = pool fee + aggregator fee (if any) + slippage (grows with trade size) + gas (we sponsor it, so it's our cost). `lab/costs/fees.py` implements them as a Nautilus fee model (`DexFeeModel`; slippage is charged as a fee at the quoted price, so no fill model is needed).
 
 Measured values (owner-approved 2026-11-25; [reports/costs/2026-11-25.md](reports/costs/2026-11-25.md), one evening of read-only 0x quotes on Base). Re-measure before launch; the routing (0x, direct pools, or 0x without the bad "LunarBase" source) is still open, and the report gives the costs for each:
 
@@ -169,6 +155,8 @@ gas_usd_per_trade: 0.15    # sponsored by us; worst measured $0.12, plus margin
 stress_multiplier: 2.0     # every finalist is re-run with all costs doubled
 ```
 
+Stocks: `config/costs_stocks.yaml` (placeholders, owner-approved 2026-12-12, until measured): half the bid-ask spread on every trade (1 bps for SPY, QQQ, DIA; 5 bps otherwise), 0.3 bps regulatory fee on sales, no commission, the same 2x stress. Read by `lab/costs/stocks.py` (`StockCosts`) and `StockFeeModel` in `lab/costs/fees.py`.
+
 ## Splits
 
 ```yaml
@@ -178,28 +166,23 @@ validate: { start: 2023-01-01, end: 2024-06-30 }
 test:     { start: 2024-07-01, end: latest }       # final holdout: run ONCE per strategy, at sign-off
 ```
 
+Stocks (`config/splits_stocks.yaml`, owner-approved 2026-12-12, fixed the same way): deep 1976-1992 (market data only), train 1993-2014, validate 2015-2019, test 2020 on.
+
 Walk-forward and cross-validation happen inside train + validate. The test window is opened once per strategy, by `backtest-auditor`, after everything else passes. Once used, it's burned for that strategy.
 
 ## Risk levels
 
-The owner set **five levels** on 2026-11-25, from least to most risk: Cash-first, Steady, Balanced, Bold and Explorer (working names; [docs/app/features.md](docs/app/features.md), "Strategies by risk level"). The file below still holds three. Cash-first and Explorer, with the owner's answers so far (Cash-first at about 8% crypto; interim budgets of 25% and 90%; a stop-loss required at Explorer only), are drafted in [reports/risk-officer/2026-11-25-new-risk-levels.md](reports/risk-officer/2026-11-25-new-risk-levels.md). `risk-officer` writes them into the file, with the test updates that proposal lists, once the TESTING.md 5.4 work is finished. The lab's code reads levels only from the file, so no study can use the new levels before then.
+The owner set **five levels** on 2026-11-25, from least to most risk: Cash-first, Steady, Balanced, Bold and Explorer (working names; [docs/app/features.md](docs/app/features.md), "Strategies by risk level"). `config/risk_levels.yaml` (crypto) still holds three; the lab's code reads levels only from that file, so no study can use the other two until `risk-officer` writes them in. Cash-first and Explorer, with the owner's answers so far (Cash-first at about 8% crypto; interim budgets of 25% and 90%; a stop-loss required at Explorer only), are drafted in [reports/risk-officer/2026-11-25-new-risk-levels.md](reports/risk-officer/2026-11-25-new-risk-levels.md), to be written in with that proposal's test updates once the TESTING.md 5.4 work is finished.
 
-```yaml
-# config/risk_levels.yaml — owned by risk-officer. Steady's budget is set (owner-approved); the others are TBD.
-steady:
-  coins: [BTC, ETH, USDC]
-  min_cash_pct: 20
-  max_coin_pct: 60
-  max_drawdown_budget_pct: 35   # owner-approved 2026-11-21 (Monte Carlo 95th-percentile max drawdown)
-  hold_mix_max_rebalances_per_30d: 2   # owner-approved 2026-11-22: the hold-this-mix tool only, not our strategies
-balanced:
-  coins: [BTC, ETH, USDC]        # plus vetted large tokens on Base, once listed
-  stop_loss_required: true
-  max_drawdown_budget_pct: TBD
-bold:
-  coins: []                      # vetted list of the most liquid tokens on Base
-  max_drawdown_budget_pct: TBD
-```
+What the crypto file holds today (read the file for the exact values and comments):
+
+| Level | Coins | Limits | Drawdown budget (Monte Carlo 95th-percentile max drawdown) |
+|---|---|---|---|
+| Steady | BTC, ETH, USDC | cash ≥ 20%, each coin ≤ 60%; hold-this-mix tool: at most 2 band or reset trades in 30 days by default, customer choices 1, 2, 4, 8 or none (owner, 2026-11-22 and 2026-11-26) | 35% (owner, 2026-11-21) |
+| Balanced | BTC, ETH, USDC (plus vetted large Base tokens once listed) | stop-loss required | TBD |
+| Bold | vetted list of the most liquid Base tokens (empty in the file) | | 60% (owner, 2026-11-25) |
+
+Stocks: `config/risk_levels_stocks.yaml` holds all five levels with placeholder budgets of 10, 20, 30, 40 and 50% (owner, 2026-12-12; [docs/stocks/phase-0.md](docs/stocks/phase-0.md)).
 
 ## Strategies to build first
 
@@ -211,7 +194,7 @@ bold:
 
 Benchmarks every strategy must be compared against: buy-and-hold BTC, a 50/50 BTC/USDC monthly rebalance, and random-entry strategies with the same number of trades.
 
-Cash-first and Explorer have no launch strategy yet. The engines hold any assets since milestone 3 part C (`portfolio.rebalance_mix` and its Nautilus twin), but `risk_limits` still reads the crypto levels with BTC, ETH and USDC only: Bold and Explorer need a reader for their token lists.
+Where they stand: rebalance-steady scouted NO EDGE on the reference engine (`research/rebalance-steady/`), and momentum-bold run 0 was NOT A CANDIDATE (`research/momentum-bold/RESULTS.md`); dip-buy-balanced is not built (the related dip-timing and buy-the-dip studies are in `research/`). Cash-first and Explorer have no launch strategy yet. The engines hold any assets since milestone 3 part C (`portfolio.rebalance_mix` and its Nautilus twin), but `risk_limits` still reads the crypto levels with BTC, ETH and USDC only: Bold and Explorer need a reader for their token lists.
 
 ## Starter code (already built and tested)
 
@@ -256,17 +239,20 @@ The smart search, validation statistics and prediction pipeline came as tested s
 | `lab/tracking/mlflow_log.py` | Copies a finished Optuna study into MLflow (SQLite store `mlruns/mlflow.db`): one parent run per study, one run per finished trial. The journal and Parquet files stay the record that DSR and PBO read |
 | `lab/runner/portfolio.py` | Multi-asset reference engine, same execution model: the two-coin rules (BTC, ETH and USDC cash) unchanged, and since milestone 3 part C any assets (`rebalance_mix`, `random_mix`, `scheduled_mix` on a mix panel) with the DEX `Costs` or the stock `StockCosts` (`lab/costs/stocks.py`, `config/costs_stocks.yaml`); `risk_limits` reads `config/risk_levels.yaml`. **Scouting only**; its Nautilus twin is `lab/runner/nautilus_portfolio.py` |
 | `lab/runner/nautilus_portfolio.py` | The multi-asset engine on NautilusTrader (milestone 3): one `<CODE>X/USDX` pair per asset per run, `DexFeeModel` or `StockFeeModel` (`lab/costs/fees.py`); parity with `portfolio.py` to 1e-9 on 1-15 assets and on real Kraken and Binance train bars ([reports/milestone3/2026-12-14-any-assets.md](reports/milestone3/2026-12-14-any-assets.md)) |
-| `lab/runner/steady.py`, `holdmix.py`, `trend.py` | The rebalance-steady, hold-mix-cap and trend-steady studies' harnesses on `portfolio.py` (scouting only) |
+| `lab/runner/steady.py`, `holdmix.py`, `trend.py`, `protect.py`, `volsteady.py`, `downvol.py`, `dipbuy.py`, `keeprisk.py`, `momentum.py`, `blend.py` | The crypto studies' rules and harnesses (rebalance-steady, hold-mix-cap, trend-steady, protect-gains, vol-steady, downvol-steady, buy-the-dip, keep-risk-steady, momentum-bold, blend-steady), mostly on `portfolio.py` (scouting only) |
+| `lab/runner/trendswitch.py`, `dropguard.py`, `plainmix.py` | The stock studies' rules (S1 trend switch, S2/S3 drop guard, the plain stock mixes), each with a NautilusTrader twin tested to 1e-9 |
+| `lab/costs/stocks.py` | `StockCosts`: `config/costs_stocks.yaml` (spread by asset, sales fee) |
 | `lab/data/` (`build.py`, `sources.py`, `catalog.py`, `quality.py`, `report.py`, `panel.py`, `futures.py`, `external.py`) | Milestone 1: downloads from the allow-listed sources, quality checks, the Nautilus catalog and `SNAPSHOT.json`, the data reports, the BTC + ETH panel, and Binance futures positioning data stored point in time |
+| `lab/data/swap_costs.py`, `bold.py`, `stocks.py`, `stock_exam.py`, `stock_mixes.py`, `factors.py` | The read-only 0x swap-cost probe; momentum-bold's daily bars (Binance, every USDT pair); US stock and T-bill returns (French) and yields (FRED); the stock final exam's data gate; the bond fund rebuilt from yields; French's big-company value, momentum and profitability portfolios (US and developed markets, factor-blend-stocks) |
 | `lab/models/dips.py` | The dip-timing study's events, features, labels and event-level validation |
 
 ### What's left to build
 
-1. **Done (milestone 2): `lab/runner/nautilus.py`.** It implements `BacktestFn` on a NautilusTrader v2 `BacktestEngine`, one engine per run, disposed after use; the caller passes the bars (from the catalog through `lab.data.catalog.load_bars`). It passes the backtest contract suite ([TESTING.md 5.6](TESTING.md#56-turn-the-backtester-tests-into-a-contract-every-runner-must-pass)) and the parity test, and agrees with the reference on Kraken BTC train bars ([reports/milestone2/2026-11-25.md](reports/milestone2/2026-11-25.md)). This item first named a `BacktestNode`, which builds the same engine from a run config and reads the catalog itself. The results are the same, and the owner kept `BacktestEngine` (owner, 2026-11-25).
+1. **Done (milestone 2): `lab/runner/nautilus.py`**: `BacktestFn` on one NautilusTrader v2 `BacktestEngine` per run (the owner kept `BacktestEngine` over `BacktestNode`, 2026-11-25); passes the contract suite and the parity test ([reports/milestone2/2026-11-25.md](reports/milestone2/2026-11-25.md)).
 2. **Done (milestone 2): `lab/costs/fees.py`**, the fee model above.
 3. **Done (milestone 1): `lab/data/build.py`** and the rest of `lab/data/`.
 4. **MLflow logging:** search trials done (milestone 2); model versions still to build (no milestone names them).
-5. **Done (milestone 3, parts A-C): a multi-asset Nautilus runner** (`lab/runner/nautilus_portfolio.py`), for any assets since part C ([report](reports/milestone3/2026-12-14-any-assets.md)). The launch strategies hold BTC, ETH and USDC, or K tokens, so it needs one instrument per coin. It passes the guarantees `tests/test_portfolio.py` pins for `portfolio.py` (no look-ahead, accounting against an independent book, costs), a parity test against `portfolio.py`, and a real-data parity check ("Milestones", closing a milestone).
+5. **Done (milestone 3, parts A-C): `lab/runner/nautilus_portfolio.py`**, one instrument per asset, any assets since part C; parity with `portfolio.py` on synthetic and real train bars ([report](reports/milestone3/2026-12-14-any-assets.md)).
 6. **Strategies** in `strategies/`. Under the owner's option B (2026-11-25; [docs/app/technical.md](docs/app/technical.md), "Strategy settings"), each strategy's decision logic is written once, as a plain-Python decision function with no Nautilus import. A thin Nautilus strategy calls it (as `lab/runner/nautilus.py` calls the reference rules' decisions), the app's per-customer check runs the same function, and a decision-parity test pins the two together. Model-using strategies keep a `FeatureBuffer` and a `ModelPredictor`:
 
 ```python
@@ -417,6 +403,7 @@ Tokens cost the owner money. Keep every task lean, and warn before spending:
 | `backtest-auditor` | `lab/validation/`, audit reports, the one-time test-window run | Write or tune strategy logic |
 | `lab-engineer` (added, owner, 2026-11-25) | The engines: `lab/runner/` (`interface.py`, `reference.py`, `portfolio.py`, `nautilus.py`; a study's harness stays with its researcher), `lab/costs/`, `lab/tracking/`, the contract and parity tests, throughput and real-data parity checks | Write strategy decision logic; change `config/`, gates or test tolerances |
 | `risk-officer` | `config/risk_levels.yaml`, drawdown budgets, each setting's allowed range (set before any result, inside the level's limits), exports | Loosen a limit or widen an approved range without the owner's written approval |
+| `research-steward` (added, owner, 2026-12-16) | `research/BACKLOG.md`: works through it one item at a time in the background and scouts reputable sources for new ideas; returns plain-words suggestions | Change the live mixes, the app or `config/` on its own |
 | `director` | Reviewing how the desk works; researching better methods and tools; proposing improvements to agent files and docs on a branch for the owner | Change gates, `config/` or test tolerances to make things pass; approve strategies; merge its own changes |
 
 Handoff for any new strategy: `quant-researcher` (or `ml-researcher`) and `risk-officer` pre-register the search box and the allowed ranges → `backtest-auditor` → `risk-officer` → paper model accounts → owner → export.
