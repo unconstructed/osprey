@@ -1,7 +1,7 @@
 # factor-blend-stocks (phase 0 study S6, with free data): pre-registration
 
-**Status: DRAFT 2026-12-20.** Written before any factor return was loaded or computed: only the file list of the
-data library was read, to name the files in section 3. The plan freezes when the owner says yes (amendment M1).
+**Status: FROZEN 2026-12-20 (amendment M1).** Written before any factor return was loaded or computed: only the
+file list of the data library was read, to name the files in section 3, and then the files' header lines (M1).
 Author: the lead session in the quant-researcher role, directly, to save tokens. Phase 0:
 [docs/stocks/phase-0.md](../../docs/stocks/phase-0.md), section 5 (satellite strategies) and section 8 (S6+, which
 expected paid data; this study uses free portfolio data instead).
@@ -238,4 +238,55 @@ a Deflated Sharpe at that strict count is reported next to G6 (b).
 
 ## Amendments (dated rows, appended)
 
-None yet.
+- **M1 (2026-12-20, freeze).** The owner said yes to this plan and to section 13's question ("yes", 2026-12-20,
+  10:48 New York): section 6's two adaptations are accepted (G4 against the market's own Monte Carlo bad stretch;
+  G6 (a) by a paired bootstrap against the market), and the plan is frozen. To pin the column names, the eight
+  files were downloaded once and only their text lines were read (titles, column headers), with each block's row
+  count and first and last date. No return was read or computed. What they show: every file's first block is the
+  value-weighted one, though the US profitability file titles it "Monthly" over daily rows; abroad, French names
+  operating profitability "BO" (`SMALL LoBO` .. `BIG HiBO`); missing values are -99.99 or -999; the developed
+  market and the value and profitability files start 1990-07-02 and the developed momentum file 1990-11-01, so the
+  developed span starts no earlier than 1990-11-01 (the plain words' "1991" was approximate).
+- **R1 (2026-12-20, readings, before any return was loaded).**
+  (a) The reader takes each 6-portfolio file's first block, whose title must say "Value Weighted", and checks its
+  header against the names above (US and abroad value: `SMALL LoBM, ME1 BM2, SMALL HiBM, BIG LoBM, ME2 BM2, BIG
+  HiBM`; momentum: the same with `PRIOR`; US profitability `OP`; abroad `BO`). -99.99 and -999 become missing
+  values and are counted, never filled; a row that does not read is dropped and counted.
+  (b) The sleeve costs: each row's return becomes (1 + r)(1 - c)^(d / 365.25) - 1, with c the yearly cost and d
+  the calendar days since the stored table's previous row (1 for its first row), as a fund's fee accrues by
+  calendar day.
+  (c) Yearly return: prod(1 + r)^(365.25 / days) - 1 from the span's first to its last close (S1's `cagr`). Worst
+  fall: `montecarlo.max_drawdown` of the daily returns. Sharpe (reported only): annualised with the span's own rows
+  per calendar year.
+  (d) G8 compares F at 2x with M at 1x: the market fund's costs are known, ours are estimates (the stricter
+  reading). Abroad at 2x is reported the same way.
+  (e) G7: a year's lead is F's compound return in that year minus M's; the two largest leads (ties to the earlier
+  year) are removed from both series, and G1 and G2 are recomputed on the rows left, as S1's G7 does.
+  (f) The bootstraps use every row of the span (the rows before the first fill have a lead of about 0), with one
+  `np.random.default_rng(0)` per bootstrap and `montecarlo.stationary_bootstrap_indices`.
+  (g) E1: the worst stretch behind M is `max_drawdown` of the daily returns (1 + r_X) / (1 + r_M) - 1; "shallower"
+  is strict.
+  (h) The t-statistic is on calendar-month leads (F's month return minus M's): their mean over its standard error
+  (ddof 1).
+  (i) The 60/40 description: 20% each of V, Mo and P with 40% T-bills, against 60% M with 40% T-bills, the same
+  5-point band, T-bills at French's RF with no fee.
+  (j) G6 (b): `stats.deflated_sharpe_ratio(F's daily returns, the per-day Sharpes of F, V, Mo, P and A in the US
+  at 1x, n_trials=12)`. The 1976-1992 runs and the 60/40 runs describe the same fixed rules on other years or mixes
+  and are not counted.
+  (k) Trades: the engine's orders and its cost column, per calendar year.
+  (l) `run.py --validate` (section 7) is built only if run 0 is CANDIDATE.
+- **P1 (2026-12-20, prior stock trials, before run 0).** The trials earlier stock studies ran on these years, from
+  their committed `summary.json` files, each counted once:
+  S1 trend-switch-stocks 12,700 (11,600 search trials, run 0's 5,800 among them as S1 counted them, plus 1,100
+  counted runs);
+  S2 drop-guard-stocks 3,247 (2,200 search trials and 1,047 counted runs);
+  S3 guard-mix-stocks 3,247 of its own (its 6,494 include S2's 3,247, left out here so they are not counted twice);
+  the stock mixes' grids 528 (264 US runs and 264 international runs).
+  The guard-mix exam adds none: it ran S3's frozen setting once on 2015-2019, after these years, and chose nothing.
+  Prior trials: **19,722**. The strict Deflated Sharpe of section 8 uses 12 + 19,722 = **19,734** trials.
+  `run.py`'s `PRIOR_TRIALS` is 19,722. The data snapshot built for this study is `a7080936d54a1963`
+  (`reports/data/2026-12-20-factors-a7080936d54a1963.md`: US rows 1976-01-02 to 2019-12-31 with nothing missing;
+  developed rows from 1990-07-02, momentum missing on its first 88 rows, through 1990-10-31, as M1 recorded).
+- **A1 (2026-12-20, timing, before run 0).** `run.py --time` on synthetic US 1993-2014: 0.32 CPU-seconds a run
+  (NautilusTrader and the reference), 0.91 a bootstrap and 1.52 a Monte Carlo; 23 runs, 5 bootstraps and 2 Monte
+  Carlos project **0.25 CPU-minutes**, under stop rule 7's 60. `run.py`'s `A1_CPU_MIN` is 0.25.
