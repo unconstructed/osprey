@@ -2,6 +2,8 @@
 
 *Living docs. Started 2026-11-18. Direction changed 2026-11-19 to a lean self-custody launch; the brokerage (CaaS partner) version moved to a later track.*
 
+**Plan, not status.** These pages are the product plan and the owner's decisions behind it. What is built, and where the build departed from the plan, is in `unconstructed/osprey-platform`: `CLAUDE.md`, `docs/alpha-spec.md` and `docs/architecture.md`. The biggest departures so far: "Hold this mix" became **Your own mix**, a strategy the customer sets up (owner, 2026-12-04); stock trading through Alpaca was added (`docs/stocks-plan.md` there); real money is allowed for the owner's own accounts only, within caps (owner, 2026-12-16). Answered feature questions are archived in [decisions-history.md](decisions-history.md).
+
 An **iOS and Android** crypto app where users own their wallet and our strategies trade inside it. Each user gets a wallet in the app that only they control (Face ID, no seed phrase). They add cash with Apple Pay, a debit card or a bank transfer, our strategies trade in their wallet automatically or with one-tap approval, and they cash out to their bank anytime. **We never hold customer money.**
 
 ## Docs
