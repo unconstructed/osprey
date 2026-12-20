@@ -145,7 +145,7 @@ reruns a backtest runs on NautilusTrader too.
 ## 8. Trial count
 
 - Own trials: 4 folds × 5 values + a final 5 = 25 search trials. Strict count = 30 + plateau steps (2 per fold) + 1
-  run at 2x + 3 parts × 30 + C1 = own strict count, pinned by the builder before run 0.
+  run at 2x + 3 parts × 25 + C1 = own strict count, pinned by the builder before run 0.
 - **Plus every earlier search trial on this data** (L1-L5): rebalance-steady, trend-steady, vol-steady (2,400),
   downvol-steady and dip-timing. The numbers are read from their committed summaries and written here by amendment
   P1 before run 0. G3 uses this total. This makes G3 very hard to pass; it is the honest price of having looked.
