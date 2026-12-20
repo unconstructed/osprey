@@ -27,16 +27,16 @@ smoother way to hold crypto, not a proven edge.
 | B1 hold BTC | +18% | -81% | 0.43 |
 | B2 50/50 BTC/USDC, monthly | +55% | -52% | 0.42 |
 
-τ by fold: 0.50 (pinned), 0.80, 0.80, 0.80, 0.40; the final search picks 0.80. About 30 orders a year; fees and
-gas took 12.5% of the gross gain.
+τ by fold: 0.50 (pinned), 0.80, 0.80, 0.80, 0.40; the final search picks 0.80. About 30 orders a year; costs added up
+to 12.5% of the wallet over the five years (sum of per-day costs).
 
 ## Gates and criteria
 
 - G1 Sharpe ≥ 1.0: **fail** (0.86). G2 at 2x > 0.5: pass (0.80).
 - G3 Deflated Sharpe ≥ 0.95: **fail** (0.000001 at the strict count of 9,747 trials; 0.06 at this study's own 64).
-- G4 PBO ≤ 0.25: **fail** (0.65).
-- G5 plateau: pass (τ steps keep 0.93 and 0.81).
-- G6 Monte Carlo 95th-percentile worst fall within 35%: **fail** (72%).
+- G4 PBO ≤ 0.25: **fail** (0.65; 0.56 without the all-USDC 2017 rows, audit finding 1).
+- G5 plateau: pass (τ steps give Sharpes 0.93 and 0.81, 108% and 94% of S's).
+- G6 Monte Carlo 95th-percentile worst fall within 35%: **fail** (71.5%).
 - G7 beats B1 and B2: pass.
 - G8 regimes: **fail** (bull months 207% of the profit; bear -90%, sideways -18%).
 - E1 rotated schedule: **fail** (rank p 0.125 over 207 shifts; needs ≤ 0.05).
@@ -55,3 +55,8 @@ Too few events and too short a window to mean anything; recorded as a lead only.
 - A real blend needs signals that are wrong at different times, which two coins cannot give: more assets
   (stocks, bonds, gold) or signal types that are not price trend (funding, carry). That is the honest next step,
   not more tuning of this rule (stop rule: no outcome-driven reruns).
+
+## Audit
+
+`reports/blend-steady/2026-12-20-audit.md`: **PASS** (the run followed the plan as amended and the numbers are
+right; NO EDGE stands). Its low findings change no gate; three labels above were corrected from it.
