@@ -15,3 +15,4 @@ mutants/
 .coverage
 .coverage.*
 htmlcov/
+/data_pos/

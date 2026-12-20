@@ -250,3 +250,19 @@ Rough cost given to the owner: steps 2-5 about 3-5 million tokens and about an h
   the decision hook instead of a fixed schedule, and fold 0 pinned at τ = 0.50 (section 5). No result existed.
 
 **Validate-window looks used: 0.**
+- **P1** (2026-12-20, before run 0): prior trials on these train bars, from each study's RESULTS.md strict count:
+  rebalance-steady 2,021; trend-steady 2,479; vol-steady 2,449; downvol-steady (own) 2,449; dip-timing 40;
+  momentum-bold 245. Total **9,683**, pinned as `PRIOR_TRIALS` in `run.py`. With this study's own 64 runs the strict
+  count for G3 is 9,747. Self-directed tool studies (hold-mix-cap, protect-gains, buy-the-dip, keep-risk-steady)
+  tuned no strategy, so they are not counted.
+- **A1** (2026-12-20, before run 0): `run.py --time` on synthetic bars: 0.13 s per NautilusTrader run, 354 runs,
+  about 0.8 CPU-minutes projected, far under stop rule 10's 120.
+- **R2** (2026-12-20, before run 0; readings where the plan is loose, the owner's auto-approve of 2026-12-19):
+  (a) the catalog was rebuilt on this machine (snapshot `849c051a20eea784`); the Kraken train panel (2,190 rows) and
+  the Binance panel (1,963 rows) have exactly the panel hashes the earlier studies pinned, and run.py checks the
+  Kraken hash; (b) the τ search is exhaustive over the 5 values inside run.py (no Optuna), the pick by
+  `stable_region` with k = 3; (c) X, the parts and B1-B2 run per fold on their own 10,000 USD book from row 0, and
+  their kept rows are compared with S's; (d) P1 and P2 have no τ and run once a fold; (e) R_0 is one run from row 0
+  with every fold's orders stitched in, and E1 compares kept-row Sharpes of R_0 and its 207 guarded rotations;
+  (f) the funding data come from a separate catalog (`data_pos/`, Binance futures funding, daily); C1 is MISSING if
+  it is absent. None changes the rule, the gates or the verdict.
