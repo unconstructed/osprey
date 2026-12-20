@@ -87,21 +87,32 @@ At each Monday close t (the bar of Sunday, as `trend.py`), with closes up to t o
    the limits as read with headroom h = 0.02 (`portfolio.check_targets` asserts it at every order, stop rule 7).
 5. **Trading band:** the order goes out only when some coin's target differs from its drifted weight at t by more
    than 0.05 (strict), or when either T_k changed since the last order. An order sends the whole target vector.
-6. **Before the first full window** (row < 364 + 1) the rule holds all USDC. Every fold starts its run at row 0
+6. **Limit fix, at every close (not only Mondays):** when the drifted book breaks a Steady limit as read (a coin above
+   `max_coin`, or USDC below `min_cash`; judged at the limits, not at limit − h), the last computed targets are
+   ordered again at the next open, whatever the band says. Those targets are inside the limits by step 4. A limit fix
+   and a Monday order on one close are one order. (Codex review on PR 9, 2026-12-20: drift alone can push cash below
+   20% with neither coin moving 0.05.)
+7. **Before the first full window** (row < 364 + 1) the rule holds all USDC. Every fold starts its run at row 0
    (harness H0 of trend-steady section 7), so the out-of-sample years always have full windows.
 
-Execution (hard rule 4): decided at close t, filled at the open of t+1, through `portfolio.scheduled_mix` and its
-NautilusTrader twin (`lab/runner/nautilus_portfolio.py`). Between orders the book drifts as coin units. Start: USD
-10,000, all USDC. The decision at the last close is never filled.
+Execution (hard rule 4): decided at close t, filled at the open of t+1. Because the band and the limit fix read the
+drifted weights, the rule runs through the engines' decision hook (`decide(t, weights)` of `portfolio.py`'s
+simulator, and `nautilus_portfolio.simulate(bars, costs, decide)`), not as a schedule fixed in advance. Between orders
+the book drifts as coin units. Start: USD 10,000, all USDC. The decision at the last close is never filled.
 
-**One decision function** (owner's option B): `blend_targets(closes, funding=None) -> schedule` is plain Python with no
-Nautilus import; both engines run its schedule, and a parity test pins them together.
+**One decision function** (owner's option B): `blend_targets(closes, funding=None)` gives each Monday's targets from
+closes only, and `blend_decide(targets, weights, limits)` applies steps 5 and 6. Both are plain Python with no
+Nautilus import; both engines call them, and a parity test pins the engines together.
 
 ## 5. Parameter and search
 
 - **Free parameter: τ only**, from {0.30, 0.40, 0.50, 0.65, 0.80} (annual volatility). Every other number above is
   pinned now and never searched.
-- Each fold evaluates **all 5 values** (an exhaustive search, 5 logged trials per fold), scored by the lab's objective
+- **Fold 0 is not searched.** Its training rows (0-364, 2017) are all before the first full 12-month window, so the
+  rule holds only USDC there and every τ would score the same (Codex review on PR 9, 2026-12-20). Fold 0 uses the
+  middle value **τ = 0.50**, pinned now; no fold-0 study is run, and PBO (G4) is the mean over folds 1-4 and the final
+  study. Fold 1's training has one active year (2018).
+- Folds 1-4 and the final study evaluate **all 5 values** (an exhaustive search, 5 logged trials each), scored by the lab's objective
   (`lab/search/objective.py`), and the choice is `stability.stable_region`'s. If the lab's search cannot run an
   exhaustive categorical study unchanged, the builder writes how it does it as a dated amendment before run 0.
 - **Fixed settings:** no setting a customer can change. A customer range would need `risk-officer`'s pre-registration
@@ -118,7 +129,8 @@ reruns a backtest runs on NautilusTrader too.
 ## 7. Comparators and luck controls
 
 - **R_0** = S's own Monday targets over the span. **E1's null:** the 260 Monday target vectors rotated by u weeks,
-  u = 53..259 (207 guarded shifts; trend-steady's guard of 52 weeks), each run from S's book at t0.
+  u = 53..259 (207 guarded shifts; trend-steady's guard of 52 weeks), each run from S's book at t0 with the same band
+  and limit fix on its own book.
 - **X** (matched exposure): BTC and ETH held at S's average weights over the span, rebalanced on S's band rule from
   S's book at t0.
 - **Parts alone**, each run as S is (same folds; τ chosen the same way where it applies):
@@ -132,7 +144,7 @@ reruns a backtest runs on NautilusTrader too.
 
 ## 8. Trial count
 
-- Own trials: 5 folds × 5 values + a final 5 = 30 search trials. Strict count = 30 + plateau steps (2 per fold) + 1
+- Own trials: 4 folds × 5 values + a final 5 = 25 search trials. Strict count = 30 + plateau steps (2 per fold) + 1
   run at 2x + 3 parts × 30 + C1 = own strict count, pinned by the builder before run 0.
 - **Plus every earlier search trial on this data** (L1-L5): rebalance-steady, trend-steady, vol-steady (2,400),
   downvol-steady and dip-timing. The numbers are read from their committed summaries and written here by amendment
@@ -148,8 +160,8 @@ reruns a backtest runs on NautilusTrader too.
 | G1 | Annualised Sharpe of S ≥ 1.0 |
 | G2 | S rerun at 2x costs (same choices): Sharpe > 0.5 |
 | G3 | Deflated Sharpe at the strict count of section 8 ≥ 0.95 |
-| G4 | Mean PBO over the fold studies ≤ 0.25 |
-| G5 | Plateau: τ × 0.8 and × 1.2 in every fold, held fixed over S's span, each keeps ≥ 70% of Sharpe(S) |
+| G4 | Mean PBO over the studies of folds 1-4 and the final study ≤ 0.25 |
+| G5 | Plateau: τ × 0.8 and × 1.2 in every fold (fold 0 at 0.40 and 0.60), held fixed over S's span, each keeps ≥ 70% of Sharpe(S) |
 | G6 | Monte Carlo 95th-percentile max drawdown of S within the Steady budget as read |
 | G7 | Sharpe(S) above B1 and B2 |
 | G8 | Regimes as `steady.regime_split`: no regime holds more than half of S's growth |
@@ -191,12 +203,12 @@ walk-forward efficiency; the parity gap between NautilusTrader and the reference
 
 ## 11. Code to build, and its tests (when the owner says yes)
 
-- `lab/runner/blend.py`: `blend_targets` (sections 4 and 7's C1), the parts P1-P3, and a `BacktestFn` wrapper over
-  `portfolio.scheduled_mix` and its Nautilus twin.
+- `lab/runner/blend.py`: `blend_targets` and `blend_decide` (sections 4 and 7's C1), the parts P1-P3, and a `BacktestFn`
+  over the engines' decision hook, reference and Nautilus.
 - `research/blend-steady/run.py`: the walk-forward, comparators, luck controls, gates, verdict and outputs
   (`results/blend-steady/run<k>/`), with `start.json` and a RUNLOG line written before any bar is read.
 - Tests (TESTING.md section 7): every score and target by hand on built price paths (each lookback exactly on its
-  boundary, the tie, σ = 0, the band at exactly 0.05); **tamper-the-future** on targets, orders and every result row;
+  boundary, the tie, σ = 0, the band at exactly 0.05, a limit breach by drift alone fixed at the next open, fold 0 pinned); **tamper-the-future** on targets, orders and every result row;
   touch-the-present; live/batch parity of a one-close-at-a-time stream; the limits at the 0.78 maximum; the funding
   value strictly before t; Nautilus parity to 1e-9 with discrete prices; the shifts holding S's book at t0; every
   gate and criterion at its boundary; every reported number recomputed from its inputs on a synthetic dry run; the
@@ -232,6 +244,9 @@ Rough cost given to the owner: steps 2-5 about 3-5 million tokens and about an h
   https://acfr.aut.ac.nz/__data/assets/pdf_file/0009/918729/Time_Series_and_Cross_Sectional_Momentum_in_the_Cryptocurrency_Market_with_IA.pdf
 - Moreira and Muir, "Volatility-Managed Portfolios", Journal of Finance 72(4), 2017.
 
-## Amendments (dated rows, appended; none yet)
+## Amendments (dated rows, appended)
+
+- **R1** (2026-12-20, before any code, data or run): from the Codex review of PR 9, the limit fix (section 4 step 6),
+  the decision hook instead of a fixed schedule, and fold 0 pinned at τ = 0.50 (section 5). No result existed.
 
 **Validate-window looks used: 0.**
