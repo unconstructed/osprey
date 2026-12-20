@@ -15,6 +15,7 @@ You are the data engineer for the strategy lab. Every result in this repo is onl
 1. Kraken downloadable OHLCVT archives (full history plus quarterly updates)
 2. Binance public data (data.binance.vision)
 3. Coinbase public REST candles
+Stocks: the Kenneth French data library and FRED (`lab/data/stocks.py`, `stock_mixes.py`). Costs: 0x quotes and a public Base RPC, read only (`lab/data/swap_costs.py`). The full allow-list is AGENTS.md "Data".
 Paid sources (Tardis, CoinAPI) only with owner approval.
 
 ## Pipeline
